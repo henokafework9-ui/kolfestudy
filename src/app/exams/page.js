@@ -84,6 +84,8 @@ const nationalEntrancePapers2017 = [
 }));
 
 const epsSchoolExamPapers = [
+  ['Model ',12 , 'all natural subjects' , '2017 E.C' , 'Model 2017.pdf'],
+  ['Model ',12 , 'some natural subjects' , '2016 E.C' , '2016 model.pdf'],
   ['Civics', 9, '2nd Semester Final Examination', 'June 2020', 'HAWASSA-EPS-Civics G9 2nd Sem fff June 2020.pdf'],
   ['Civics', 10, '2nd Semester Final Examination', 'June 2020', 'HAWASSA-EPS-Civics G10 2nd Sem fff June 2020.pdf'],
   ['English', 9, 'Final Examination', '2020', 'Grade 9 English.pdf'],
@@ -102,7 +104,7 @@ const epsSchoolExamPapers = [
   date,
   category: 'school',
   fileUrl: `/schoolexams/${filename}`,
-  description: `Ethio Parents School (EPS) Grade ${grade} ${subject.toLowerCase()} examination paper.`
+  description: `Ethio Parents School (EPS) Grade ${grade} ${subject.toLowerCase()} Or Model examination paper.`
 }));
 
 const defaultExams = [
@@ -196,8 +198,8 @@ const defaultExams = [
   ...epsSchoolExamPapers
 ];
 
-const subjectsList = ['All', 'Mathematics', 'Chemistry', 'Physics', 'Biology', 'English', 'History', 'Economics', 'Geography', 'Aptitude', 'Civics', 'Social Sciences'];
-// Exams are freely accessible; per-exam payment removed.
+const subjectsList = ['All','Model', 'Mathematics', 'Chemistry', 'Physics', 'Biology', 'English', 'History', 'Economics', 'Geography', 'Aptitude', 'Civics', 'Social Sciences'];
+
 
 export default function ExamsPage() {
   const [exams, setExams] = useState([]);
@@ -350,7 +352,7 @@ export default function ExamsPage() {
               }}
             >
               <Building2 size={18} />
-              🏫 School Exams ({exams.filter((e) => e.category !== 'national').length})
+              🏫 Model & School Exams ({exams.filter((e) => e.category !== 'national').length})
             </button>
 
             <button
