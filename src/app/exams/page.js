@@ -105,7 +105,7 @@ const epsSchoolExamPapers = [
   date,
   category: 'school',
   fileUrl: `/schoolexams/${filename}`,
-  description: `Ethio Parents School (EPS) Grade ${grade} ${subject.toLowerCase()} Or Model examination paper.`
+  description: `Ethio Parents School (EPS) Grade ${grade} ${subject.toLowerCase()} Or A.A Model examination paper.`
 }));
 
 const defaultExams = [
