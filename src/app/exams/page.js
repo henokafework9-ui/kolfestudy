@@ -85,7 +85,7 @@ const nationalEntrancePapers2017 = [
 
 const epsSchoolExamPapers = [
   ['Model ',12 , '5 natural subjects' , '2018 E.C' , 'Kolfe_Study_2018_model.pdf'],
-  ['Model ',12 , '5 natural subjects' , '2017 E.C' , 'Kolfe_Study_2017_model.pdf'],
+  ['Model ',12 , 'All natural subjects' , '2017 E.C' , 'Kolfe_Study_2017_model.pdf'],
   ['Model ',12 , 'some natural subjects' , '2016 E.C' , '2016 model.pdf'],
   ['Civics', 9, '2nd Semester Final Examination', 'June 2020', 'HAWASSA-EPS-Civics G9 2nd Sem fff June 2020.pdf'],
   ['Civics', 10, '2nd Semester Final Examination', 'June 2020', 'HAWASSA-EPS-Civics G10 2nd Sem fff June 2020.pdf'],
