@@ -22,6 +22,7 @@ import {
   BookMarked,
 } from 'lucide-react';
 import PDFViewer from '../../components/PDFViewer';
+import { shortNotes } from '../../lib/shortNotes';
 
 // Fixed static dataset for books - ALWAYS offline ready, NO DB dependency
 const booksData = [
@@ -753,6 +754,7 @@ export default function BooksPage() {
   const [selectedSubject, setSelectedSubject] = useState("All");
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
   const [activeModalBook, setActiveModalBook] = useState(null);
+  const [activeNotesBook, setActiveNotesBook] = useState(null);
   const [bookmarkedIds, setBookmarkedIds] = useState([]);
 
   // Toggle book bookmark
@@ -781,6 +783,16 @@ export default function BooksPage() {
       return matchGrade && matchSubject && matchSearch;
     });
   }, [search, selectedGrade, selectedSubject]);
+
+  const activeBookNotes = activeNotesBook
+    ? shortNotes
+        .filter(
+          (note) =>
+            note.grade === activeNotesBook.grade &&
+            note.subject === activeNotesBook.subject
+        )
+        .sort((a, b) => a.unit - b.unit)
+    : [];
 
   // Counts for grade filter tabs
   const gradeCounts = useMemo(() => {
@@ -1606,6 +1618,40 @@ export default function BooksPage() {
                       >
                         <Download size={14} /> PDF Link
                       </a>
+
+                      <button
+                        onClick={() => setActiveNotesBook(book)}
+                        style={{
+                          gridColumn: "1 / -1",
+                          background: "linear-gradient(135deg, #0f766e, #059669)",
+                          border: "1px solid rgba(110, 231, 183, 0.35)",
+                          color: "#ecfdf5",
+                          padding: "0.62rem 0.75rem",
+                          borderRadius: "10px",
+                          fontSize: "0.82rem",
+                          fontWeight: "800",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: "0.45rem",
+                          boxShadow: "0 5px 14px rgba(5, 150, 105, 0.22)",
+                        }}
+                      >
+                        <FileText size={15} /> Note
+                        <span
+                          style={{
+                            padding: "0.05rem 0.42rem",
+                            borderRadius: "999px",
+                            background: "rgba(255,255,255,0.18)",
+                            fontSize: "0.72rem",
+                          }}
+                        >
+                          {shortNotes.filter(
+                            (note) => note.grade === book.grade && note.subject === book.subject
+                          ).length}
+                        </span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1767,6 +1813,31 @@ export default function BooksPage() {
                       }}
                     >
                       <Eye size={16} /> Read
+                    </button>
+
+                    <button
+                      onClick={() => setActiveNotesBook(book)}
+                      style={{
+                        background: "linear-gradient(135deg, #0f766e, #059669)",
+                        border: "1px solid rgba(110, 231, 183, 0.35)",
+                        color: "#ecfdf5",
+                        padding: "0.6rem 1rem",
+                        borderRadius: "10px",
+                        fontSize: "0.85rem",
+                        fontWeight: "800",
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.4rem",
+                        boxShadow: "0 5px 14px rgba(5, 150, 105, 0.2)",
+                      }}
+                    >
+                      <FileText size={16} /> Note
+                      <span style={{ opacity: 0.8, fontSize: "0.75rem" }}>
+                        {shortNotes.filter(
+                          (note) => note.grade === book.grade && note.subject === book.subject
+                        ).length}
+                      </span>
                     </button>
 
                     <a
@@ -1965,6 +2036,190 @@ export default function BooksPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {activeNotesBook && (
+        <div
+          onClick={() => setActiveNotesBook(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1100,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem",
+            background: "rgba(2, 6, 23, 0.82)",
+            backdropFilter: "blur(12px)",
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="short-notes-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: "720px",
+              maxHeight: "88vh",
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              border: "1px solid rgba(110, 231, 183, 0.24)",
+              borderRadius: "24px",
+              background: "linear-gradient(145deg, #0f172a, #102b2b 70%, #13223b)",
+              boxShadow: "0 30px 90px rgba(0,0,0,0.55)",
+            }}
+          >
+            <header
+              style={{
+                padding: "1.35rem 1.5rem",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "1rem",
+                borderBottom: "1px solid rgba(255,255,255,0.1)",
+                background: "rgba(16, 185, 129, 0.08)",
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.4rem",
+                    marginBottom: "0.35rem",
+                    color: "#6ee7b7",
+                    fontSize: "0.73rem",
+                    fontWeight: "800",
+                    letterSpacing: "0.08em",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  <Layers size={14} /> Grade {activeNotesBook.grade} · {activeNotesBook.subject}
+                </div>
+                <h2 id="short-notes-title" style={{ margin: 0, color: "#f8fafc", fontSize: "1.35rem" }}>
+                  Short Notes
+                </h2>
+                <p style={{ margin: "0.2rem 0 0", color: "#94a3b8", fontSize: "0.85rem" }}>
+                  {activeBookNotes.length} unit {activeBookNotes.length === 1 ? "note" : "notes"}, grouped by unit
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close notes"
+                onClick={() => setActiveNotesBook(null)}
+                style={{
+                  width: "40px",
+                  height: "40px",
+                  flexShrink: 0,
+                  display: "grid",
+                  placeItems: "center",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  borderRadius: "12px",
+                  background: "rgba(255,255,255,0.08)",
+                  color: "#e2e8f0",
+                  cursor: "pointer",
+                }}
+              >
+                <X size={19} />
+              </button>
+            </header>
+
+            <div style={{ overflowY: "auto", padding: "1.1rem 1.25rem 1.35rem" }}>
+              {activeBookNotes.length ? (
+                <div style={{ display: "grid", gap: "0.75rem" }}>
+                  {activeBookNotes.map((note) => (
+                    <article
+                      key={note.filename}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "1rem",
+                        padding: "0.95rem 1rem",
+                        border: "1px solid rgba(148, 163, 184, 0.14)",
+                        borderRadius: "16px",
+                        background: "rgba(30, 41, 59, 0.65)",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.85rem", minWidth: 0 }}>
+                        <div
+                          style={{
+                            width: "44px",
+                            height: "48px",
+                            flexShrink: 0,
+                            display: "grid",
+                            placeItems: "center",
+                            borderRadius: "12px",
+                            background: "rgba(16, 185, 129, 0.15)",
+                            color: "#6ee7b7",
+                          }}
+                        >
+                          <FileText size={21} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ color: "#6ee7b7", fontSize: "0.72rem", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                            Unit {String(note.unit).padStart(2, "0")}
+                          </div>
+                          <h3 style={{ margin: "0.15rem 0 0", color: "#f1f5f9", fontSize: "0.96rem", lineHeight: 1.35 }}>
+                            {note.title}
+                          </h3>
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0 }}>
+                        <a
+                          href={note.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "0.35rem",
+                            padding: "0.55rem 0.75rem",
+                            borderRadius: "10px",
+                            background: "linear-gradient(135deg, #059669, #0f766e)",
+                            color: "#fff",
+                            fontSize: "0.78rem",
+                            fontWeight: "800",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          <Eye size={14} /> Open
+                        </a>
+                        <a
+                          href={note.href}
+                          download={note.filename}
+                          aria-label={`Download ${note.title} PDF`}
+                          style={{
+                            width: "36px",
+                            height: "36px",
+                            display: "grid",
+                            placeItems: "center",
+                            border: "1px solid rgba(148,163,184,0.2)",
+                            borderRadius: "10px",
+                            background: "rgba(255,255,255,0.06)",
+                            color: "#cbd5e1",
+                          }}
+                        >
+                          <Download size={15} />
+                        </a>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ padding: "2.5rem 1rem", textAlign: "center", color: "#94a3b8" }}>
+                  <FileText size={34} style={{ color: "#64748b", marginBottom: "0.75rem" }} />
+                  <h3 style={{ margin: "0 0 0.35rem", color: "#e2e8f0" }}>Notes coming soon</h3>
+                  <p style={{ margin: 0, fontSize: "0.9rem" }}>
+                    There are no short notes for Grade {activeNotesBook.grade} {activeNotesBook.subject} yet.
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
         </div>
       )}
     </div>
