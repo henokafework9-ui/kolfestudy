@@ -84,9 +84,10 @@ const nationalEntrancePapers2017 = [
 }));
 
 const epsSchoolExamPapers = [
-  ['Model ',12 , '5 natural subjects' , '2018 E.C' , 'Kolfe_Study_2018_model.pdf'],
-  ['Model ',12 , 'All natural subjects' , '2017 E.C' , 'Kolfe_Study_2017_model.pdf'],
-  ['Model ',12 , 'some natural subjects' , '2016 E.C' , '2016 model.pdf'],
+  ['Model', 12, '5 natural subjects', '2018 E.C.', 'Kolfe_Study_2018_model.pdf'],
+  ['Model', 12, 'All natural subjects', '2017 E.C.', 'Kolfe_Study_2017_model.pdf'],
+
+  ['Model', 12, 'Some natural subjects', '2016 E.C.', '2016 model.pdf'],
   ['Civics', 9, '2nd Semester Final Examination', 'June 2020', 'HAWASSA-EPS-Civics G9 2nd Sem fff June 2020.pdf'],
   ['Civics', 10, '2nd Semester Final Examination', 'June 2020', 'HAWASSA-EPS-Civics G10 2nd Sem fff June 2020.pdf'],
   ['English', 9, 'Final Examination', '2020', 'Grade 9 English.pdf'],
@@ -99,13 +100,19 @@ const epsSchoolExamPapers = [
   ['Mathematics', 10, '2nd Semester Final Examination', '2020', 'HAWASSA-EPS-Grade 10 Math 2nd sem final exam 2020.pdf'],
   ['Physics', 11, '2nd Semester Final Examination', '2019–2020', 'HAWASSA-EPS-Second semesterG 11 Physics 2019 - 20.pdf']
 ].map(([subject, grade, assessment, date, filename]) => ({
-  id: `eps-${subject.toLowerCase()}-${grade}`,
-  title: `EPS Grade ${grade} ${subject} ${assessment}`,
+  id: `eps-${subject.toLowerCase()}-${grade}-${date}-${filename}`,
+  title: subject === 'Model'
+    ? `Grade ${grade} Model Examination — ${assessment} (${date})`
+    : `Grade ${grade} ${subject} ${assessment}`,
   subject,
+  grade,
   date,
-  category: 'school',
+  category: subject === 'Model' ? 'model' : 'school',
+  city: subject === 'Model' ? 'Addis Ababa' : 'Hawassa',
   fileUrl: `/schoolexams/${filename}`,
-  description: `Ethio Parents School (EPS) Grade ${grade} ${subject.toLowerCase()} Or A.A Model examination paper.`
+  description: subject === 'Model'
+    ? `Grade ${grade} preparatory model examination: ${assessment}.`
+    : `Ethio Parents School (EPS) Grade ${grade} ${subject.toLowerCase()} final examination paper.`
 }));
 
 const defaultExams = [
@@ -200,6 +207,8 @@ const defaultExams = [
 ];
 
 const subjectsList = ['All','Model', 'Mathematics', 'Chemistry', 'Physics', 'Biology', 'English', 'History', 'Economics', 'Geography', 'Aptitude', 'Civics', 'Social Sciences'];
+const gradesList = ['All', 9, 10, 11, 12];
+const citiesList = ['All', 'Addis Ababa', 'Hawassa'];
 
 
 export default function ExamsPage() {
@@ -208,6 +217,8 @@ export default function ExamsPage() {
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'school' | 'national'
   const [selectedSubject, setSelectedSubject] = useState('All');
+  const [selectedGrade, setSelectedGrade] = useState('All');
+  const [selectedCity, setSelectedCity] = useState('All');
   const [previewFile, setPreviewFile] = useState(null);
 
   useEffect(() => {
@@ -247,18 +258,30 @@ export default function ExamsPage() {
 
       const matchesSubject =
         selectedSubject === 'All' ||
-        (exam.subject && exam.subject.toLowerCase().includes(selectedSubject.toLowerCase()));
+        exam.category === 'model' && selectedSubject === 'Model' ||
+        (exam.subject && exam.subject.toLowerCase() === selectedSubject.toLowerCase());
+
+      const examGrade = exam.grade ? String(exam.grade) : (exam.category === 'national' ? '12' : null);
+      const matchesGrade =
+        selectedGrade === 'All' || examGrade === selectedGrade;
+
+      const examCity = exam.city || (exam.category === 'national' ? 'Ethiopia' : 'Other');
+      const matchesCity =
+        selectedCity === 'All' ||
+        examCity.toLowerCase().includes(selectedCity.toLowerCase());
 
       const query = search.toLowerCase().trim();
       const matchesSearch =
         !query ||
-        exam.title.toLowerCase().includes(query) ||
-        (exam.subject && exam.subject.toLowerCase().includes(query)) ||
-        (exam.date && exam.date.toLowerCase().includes(query));
+        exam.title?.toLowerCase().includes(query) ||
+        exam.subject?.toLowerCase().includes(query) ||
+        exam.date?.toLowerCase().includes(query) ||
+        examCity.toLowerCase().includes(query) ||
+        examGrade?.includes(query);
 
-      return matchesCategory && matchesSubject && matchesSearch;
+      return matchesCategory && matchesSubject && matchesGrade && matchesCity && matchesSearch;
     });
-  }, [exams, activeTab, selectedSubject, search]);
+  }, [exams, activeTab, selectedSubject, selectedGrade, selectedCity, search]);
 
   // Separate lists for split view when 'all' is active
   const schoolExams = useMemo(
@@ -465,6 +488,72 @@ export default function ExamsPage() {
                 {subj}
               </button>
             ))}
+          </div>
+
+          {/* Grade and City Filters (Newly Added) */}
+          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+            {/* Grade Filter */}
+            <div style={{ flex: 1, minWidth: '180px' }}>
+              <label style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '0.5rem', display: 'block' }}>
+                Grade:
+              </label>
+              <select
+                value={selectedGrade}
+                onChange={(e) => setSelectedGrade(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 1rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  background: 'rgba(15, 23, 42, 0.7)',
+                  color: '#f8fafc',
+                  fontSize: '0.85rem',
+                  appearance: 'none',
+                  backgroundImage: 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2394a3b8\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6 9l6 6 6-6\'/%3E%3C/svg%3E")',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundPosition: 'right 0.7rem center',
+                  backgroundSize: '1.2rem',
+                  outline: 'none',
+                }}
+              >
+                {gradesList.map((grade) => (
+                  <option key={grade} value={grade}>
+                    {grade}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ flex: 1, minWidth: '180px' }}>
+              <label style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '0.5rem', display: 'block' }}>
+                City:
+              </label>
+              <select
+                value={selectedCity}
+                onChange={(e) => setSelectedCity(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 1rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  background: 'rgba(15, 23, 42, 0.7)',
+                  color: '#f8fafc',
+                  fontSize: '0.85rem',
+                  appearance: 'none',
+                  backgroundImage: 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2394a3b8\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6 9l6 6 6-6\'/%3E%3C/svg%3E")',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundPosition: 'right 0.7rem center',
+                  backgroundSize: '1.2rem',
+                  outline: 'none',
+                }}
+              >
+                {citiesList.map((city) => (
+                  <option key={city} value={city}>
+                    {city}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
       </section>
@@ -821,62 +910,38 @@ function ExamCard({ exam, isNational, onPreview, onDownload }) {
           {exam.title}
         </h3>
 
-        {/* Subject Tag */}
-        <div
-          style={{
-            display: 'inline-block',
-            fontSize: '0.8rem',
-            fontWeight: 700,
-            color: '#38bdf8',
-            background: 'rgba(56, 189, 248, 0.1)',
-            padding: '0.15rem 0.5rem',
-            borderRadius: '6px',
-            marginBottom: '1rem',
-          }}
-        >
-          Subject: {exam.subject}
+        {/* Subject, Grade and City Tags */}
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+          {exam.subject && (
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#38bdf8', background: 'rgba(56, 189, 248, 0.1)', padding: '0.15rem 0.5rem', borderRadius: '6px' }}>
+              Subject: {exam.subject}
+            </span>
+          )}
+          {exam.grade && (
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#a5b4fc', background: 'rgba(99, 102, 241, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '6px' }}>
+              Grade {exam.grade}
+            </span>
+          )}
+          {exam.city && (
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#86efac', background: 'rgba(34, 197, 94, 0.1)', padding: '0.15rem 0.5rem', borderRadius: '6px' }}>
+              {exam.city}
+            </span>
+          )}
         </div>
 
         {exam.description && (
-          <p
-            style={{
-              fontSize: '0.88rem',
-              color: '#94a3b8',
-              lineHeight: 1.5,
-              marginBottom: '1.25rem',
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
-            }}
-          >
+          <p style={{ fontSize: '0.88rem', color: '#94a3b8', lineHeight: 1.5, marginBottom: '1.25rem', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
             {exam.description}
           </p>
         )}
       </div>
 
-      {/* Action Buttons */}
       <div className="exam-card-actions" style={{ display: 'flex', gap: '0.6rem', marginTop: '1rem' }}>
         {exam.fileUrl ? (
           <>
             <button
               onClick={() => onPreview(exam)}
-              style={{
-                flex: 1,
-                padding: '0.65rem 0.9rem',
-                borderRadius: '10px',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                background: 'rgba(255, 255, 255, 0.08)',
-                color: '#f8fafc',
-                fontSize: '0.85rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.4rem',
-                transition: 'background 0.2s ease',
-              }}
+              style={{ flex: 1, padding: '0.65rem 0.9rem', borderRadius: '10px', border: '1px solid rgba(255, 255, 255, 0.2)', background: 'rgba(255, 255, 255, 0.08)', color: '#f8fafc', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
             >
               <Eye size={16} /> Preview
             </button>
@@ -885,46 +950,13 @@ function ExamCard({ exam, isNational, onPreview, onDownload }) {
               download
               target="_blank"
               rel="noopener noreferrer"
-              style={{
-                flex: 1,
-                padding: '0.65rem 0.9rem',
-                borderRadius: '10px',
-                border: 'none',
-                background: isNational
-                  ? 'linear-gradient(135deg, #d97706, #b45309)'
-                  : 'linear-gradient(135deg, #4f46e5, #3b82f6)',
-                color: '#ffffff',
-                fontSize: '0.85rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.4rem',
-                textDecoration: 'none',
-                boxShadow: isNational
-                  ? '0 4px 12px rgba(217, 119, 6, 0.3)'
-                  : '0 4px 12px rgba(79, 70, 229, 0.3)',
-              }}
+              style={{ flex: 1, padding: '0.65rem 0.9rem', borderRadius: '10px', border: 'none', background: isNational ? 'linear-gradient(135deg, #d97706, #b45309)' : 'linear-gradient(135deg, #4f46e5, #3b82f6)', color: '#ffffff', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', textDecoration: 'none' }}
             >
               <Download size={16} /> Download
             </a>
           </>
         ) : (
-          <button
-            disabled
-            style={{
-              width: '100%',
-              padding: '0.65rem',
-              borderRadius: '10px',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              background: 'rgba(255, 255, 255, 0.05)',
-              color: '#64748b',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              cursor: 'not-allowed',
-            }}
-          >
+          <button disabled style={{ width: '100%', padding: '0.65rem', borderRadius: '10px', border: '1px solid rgba(255, 255, 255, 0.1)', background: 'rgba(255, 255, 255, 0.05)', color: '#64748b', fontSize: '0.85rem', fontWeight: 600, cursor: 'not-allowed' }}>
             No Document Attached
           </button>
         )}
