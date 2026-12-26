@@ -121,9 +121,8 @@ export default function AdminPage() {
     try {
       const res = await fetch('/api/upload', { method: 'POST', body: formData });
       const data = await res.json();
-      return data.fileUrl || null;
-    } catch {
-      return null;
+      if (!res.ok) throw new Error(data.error || 'File upload failed.');
+      return data.fileUrl;
     } finally {
       setUploading(false);
     }
@@ -150,21 +149,22 @@ export default function AdminPage() {
   const handleAddExam = async (e) => {
     e.preventDefault();
     if (!examForm.title || !examForm.subject || !examForm.date) return;
-    let fileUrl = '';
-    if (selectedFile) fileUrl = (await uploadFile()) || '';
-    const res = await fetch('/api/exams', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...examForm, fileUrl }),
-    });
-    const data = await res.json();
-    if (res.ok) {
+    setErrorMsg('');
+    try {
+      const fileUrl = selectedFile ? await uploadFile() : '';
+      const res = await fetch('/api/exams', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...examForm, fileUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to add exam.');
       setExamForm({ title: '', subject: '', date: '', category: 'school' });
       setSelectedFile(null);
       flash(setSuccessMsg, 'Exam added successfully.');
       fetchItems('exams');
-    } else {
-      alert(data.error || 'Failed to add exam.');
+    } catch (error) {
+      setErrorMsg(error.message || 'Failed to add exam.');
     }
   };
 
@@ -195,27 +195,21 @@ export default function AdminPage() {
   const handleUpdateItem = async (e) => {
     e.preventDefault();
     if (!editingItem) return;
-    let fileUrl = editForm.fileUrl || '';
-    if (selectedFile) {
-      const uploaded = await uploadFile();
-      if (uploaded) fileUrl = uploaded;
-    }
     try {
+      let fileUrl = editForm.fileUrl || '';
+      if (selectedFile) fileUrl = await uploadFile();
       const res = await fetch(`/api/${activeTab}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...editForm, fileUrl }),
       });
       const data = await res.json();
-      if (res.ok) {
-        flash(setSuccessMsg, 'Record updated successfully.');
-        setEditingItem(null);
-        fetchItems(activeTab);
-      } else {
-        alert(data.error || 'Failed to update record.');
-      }
-    } catch {
-      alert('Error updating record.');
+      if (!res.ok) throw new Error(data.error || 'Failed to update record.');
+      flash(setSuccessMsg, 'Record updated successfully.');
+      setEditingItem(null);
+      fetchItems(activeTab);
+    } catch (error) {
+      setErrorMsg(error.message || 'Error updating record.');
     }
   };
 

@@ -50,8 +50,8 @@ export default function CommunityPage() {
       setError('Please select an image file.');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Image must be smaller than 5 MB.');
+    if (file.size > 4 * 1024 * 1024) {
+      setError('Image must be smaller than 4 MB.');
       return;
     }
     setError('');
@@ -152,7 +152,7 @@ export default function CommunityPage() {
             {preview && <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', marginBottom: '.6rem' }}><div style={{ position: 'relative' }}><img src={preview} alt="Selected preview" style={{ width: 62, height: 62, objectFit: 'cover', borderRadius: 10 }} /><button type="button" onClick={removeImage} aria-label="Remove image" style={{ position: 'absolute', right: -7, top: -7, width: 22, height: 22, border: 0, borderRadius: '50%', background: '#0f172a', color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Trash2 size={12} /></button></div><span style={{ color: '#64748b', fontSize: '.78rem' }}>Image ready to send</span></div>}
             {error && <div style={{ marginBottom: '.55rem', color: '#b91c1c', fontSize: '.78rem', fontWeight: 700 }}>{error}</div>}
             <div style={{ display: 'flex', alignItems: 'center', gap: '.55rem' }}>
-              <label title="Add image" style={{ flex: '0 0 44px', height: 44, borderRadius: 12, display: 'grid', placeItems: 'center', background: '#eef2ff', color: '#4f46e5', cursor: 'pointer' }}><ImagePlus size={20} /><input type="file" accept="image/*" onChange={handleImage} style={{ display: 'none' }} /></label>
+              <label title="Add image" style={{ flex: '0 0 44px', height: 44, borderRadius: 12, display: 'grid', placeItems: 'center', background: '#eef2ff', color: '#4f46e5', cursor: 'pointer' }}><ImagePlus size={20} /><input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" onChange={handleImage} style={{ display: 'none' }} /></label>
               <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a message..." style={{ flex: 1, minWidth: 0, height: 44, border: '1px solid #dbe3ef', borderRadius: 12, padding: '0 .9rem', outline: 'none', background: '#f8fafc', color: '#0f172a' }} />
               <button type="submit" disabled={sending || (!text.trim() && !image)} title="Send message" style={{ flex: '0 0 44px', height: 44, border: 0, borderRadius: 12, display: 'grid', placeItems: 'center', background: '#4f46e5', color: '#fff', cursor: 'pointer', opacity: sending || (!text.trim() && !image) ? .55 : 1 }}><Send size={19} /></button>
             </div>
