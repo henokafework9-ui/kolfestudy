@@ -15,7 +15,8 @@ import {
   ShieldCheck,
   Sparkles,
   Trophy,
-  ChevronRight
+  ChevronRight,
+  MessageCircle
 } from 'lucide-react';
 
 export default function Navbar() {
@@ -57,11 +58,12 @@ export default function Navbar() {
     { label: 'Home', href: '/', icon: Home },
     { label: 'Exams', href: '/exams', icon: FileText },
     { label: 'Textbook', href: '/textbook', icon: BookOpen },
-    { label: ' Ask AI ?', href: '/ai', icon: Sparkles },
+    { label: 'Ask AI', href: '/ai', icon: Sparkles },
     { label: 'Challenge', href: '/challange', icon: Trophy },
     { label: 'News', href: '/news', icon: Newspaper },
     { label: 'About', href: '/about', icon: Info },
     { label: 'Contact us', href: '/contact', icon: PhoneCall },
+    { label: 'Community', href: '/community', icon: MessageCircle },
   ];
 
   const isActive = (path) => {
@@ -90,21 +92,24 @@ export default function Navbar() {
           {/* Brand Logo */}
           <Link 
             href="/" 
+            className="navbar-brand"
             style={{ 
               display: 'flex', 
               alignItems: 'center', 
               gap: '0.75rem', 
               textDecoration: 'none',
-              zIndex: 1002
+              zIndex: 1002,
+              whiteSpace: 'nowrap'
             }}
           >
-            <div style={{ position: 'relative' }}>
+            <div style={{ position: 'relative', flexShrink: 0 }}>
               <img 
                 src="/icon.png" 
-                alt="Kolfe Study  Logo" 
+                alt="Kolfe Study Logo" 
+                className="navbar-logo"
                 style={{ 
-                  width: '42px', 
-                  height: '42px', 
+                  width: '48px', 
+                  height: '48px', 
                   borderRadius: '50%', 
                   objectFit: 'cover', 
                   border: '2px solid var(--primary)', 
@@ -113,12 +118,15 @@ export default function Navbar() {
                 }} 
               />
             </div>
-            <span style={{ 
+            <span className="navbar-brand-name" style={{ 
               fontSize: '1.45rem', 
               fontWeight: 800, 
               color: scrolled ? '#ffffff' : 'var(--primary)', 
               letterSpacing: '-0.5px',
-              transition: 'color 0.3s ease'
+              lineHeight: 1,
+              whiteSpace: 'nowrap',
+              transition: 'color 0.3s ease',
+              marginRight: '0.9rem'
             }}>
               Kolfe<span style={{ color: scrolled ? '#a5b4fc' : 'var(--secondary)' }}> Study</span>
             </span>
@@ -319,7 +327,7 @@ export default function Navbar() {
         </div>
 
         {/* Bottom Action in Drawer */}
-        <div style={{ marginTop: '2rem', pt: '1rem', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+        <div style={{ marginTop: '2rem', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
           <Link
             href="/pro-login"
             onClick={() => setIsOpen(false)}

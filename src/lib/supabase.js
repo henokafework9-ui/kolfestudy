@@ -547,3 +547,36 @@ export async function deleteMessage(id) {
   }
   return true;
 }
+
+// ---------------- COMMUNITY CHAT ----------------
+export async function getCommunityMessages() {
+  const { data, error } = await supabase
+    .from('community_messages')
+    .select('*')
+    .order('created_at', { ascending: true })
+    .limit(300);
+
+  if (error) throw error;
+  return (data || []).map((item) => ({
+    ...item,
+    id: item.id?.toString(),
+  }));
+}
+
+export async function addCommunityMessage({ name, email, text, imageUrl }) {
+  const payload = {
+    name,
+    email,
+    text: text || '',
+    image_url: imageUrl || '',
+  };
+
+  const { data, error } = await supabase
+    .from('community_messages')
+    .insert([payload])
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
