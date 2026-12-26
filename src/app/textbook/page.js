@@ -874,7 +874,7 @@ export default function BooksPage() {
             }}
           >
             Instant, direct access to high school textbooks for Grade 9, Grade 10,
-            Grade 11, and Grade 12. No registration required.
+            Grade 11, and Grade 12. 
           </p>
 
           {/* QUICK STATS CARDS */}
