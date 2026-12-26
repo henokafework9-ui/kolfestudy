@@ -20,6 +20,7 @@ import {
   FileText,
   Clock,
   BookMarked,
+  PlayCircle,
 } from 'lucide-react';
 import PDFViewer from '../../components/PDFViewer';
 import { shortNotes } from '../../lib/shortNotes';
@@ -755,7 +756,20 @@ export default function BooksPage() {
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
   const [activeModalBook, setActiveModalBook] = useState(null);
   const [activeNotesBook, setActiveNotesBook] = useState(null);
+  const [activeVideoBook, setActiveVideoBook] = useState(null);
+  const [selectedVideoUnit, setSelectedVideoUnit] = useState('1');
   const [bookmarkedIds, setBookmarkedIds] = useState([]);
+
+  const openVideoLessons = (book) => {
+    setActiveVideoBook(book);
+    setSelectedVideoUnit('1');
+  };
+
+  const youtubeLessonSearch = activeVideoBook
+    ? `https://www.youtube.com/results?search_query=${encodeURIComponent(
+        `Ethiopia Grade ${activeVideoBook.grade} ${activeVideoBook.subject} Unit ${selectedVideoUnit} lesson new curriculum`
+      )}`
+    : '';
 
   // Toggle book bookmark
   const toggleBookmark = (id, e) => {
@@ -1652,6 +1666,26 @@ export default function BooksPage() {
                           ).length}
                         </span>
                       </button>
+                      <button
+                        onClick={() => openVideoLessons(book)}
+                        style={{
+                          gridColumn: "1 / -1",
+                          background: "linear-gradient(135deg, #dc2626, #b91c1c)",
+                          border: "1px solid rgba(252, 165, 165, 0.35)",
+                          color: "#fff",
+                          padding: "0.62rem 0.75rem",
+                          borderRadius: "10px",
+                          fontSize: "0.82rem",
+                          fontWeight: "800",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: "0.45rem",
+                        }}
+                      >
+                        <PlayCircle size={16} /> Watch unit lessons
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1838,6 +1872,25 @@ export default function BooksPage() {
                           (note) => note.grade === book.grade && note.subject === book.subject
                         ).length}
                       </span>
+                    </button>
+
+                    <button
+                      onClick={() => openVideoLessons(book)}
+                      style={{
+                        background: "linear-gradient(135deg, #dc2626, #b91c1c)",
+                        border: "1px solid rgba(252, 165, 165, 0.35)",
+                        color: "#fff",
+                        padding: "0.6rem 1rem",
+                        borderRadius: "10px",
+                        fontSize: "0.85rem",
+                        fontWeight: "800",
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.4rem",
+                      }}
+                    >
+                      <PlayCircle size={16} /> Lessons
                     </button>
 
                     <a
@@ -2218,6 +2271,132 @@ export default function BooksPage() {
                   </p>
                 </div>
               )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeVideoBook && (
+        <div
+          onClick={() => setActiveVideoBook(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1200,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem",
+            background: "rgba(2, 6, 23, 0.84)",
+            backdropFilter: "blur(12px)",
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="youtube-lessons-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: "520px",
+              overflow: "hidden",
+              border: "1px solid rgba(248, 113, 113, 0.28)",
+              borderRadius: "24px",
+              background: "linear-gradient(145deg, #0f172a, #1e293b)",
+              boxShadow: "0 30px 90px rgba(0,0,0,0.55)",
+            }}
+          >
+            <header
+              style={{
+                padding: "1.35rem 1.5rem",
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+                gap: "1rem",
+                borderBottom: "1px solid rgba(255,255,255,0.1)",
+                background: "rgba(220, 38, 38, 0.1)",
+              }}
+            >
+              <div>
+                <div style={{ color: "#fca5a5", fontSize: "0.75rem", fontWeight: "800", letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                  Grade {activeVideoBook.grade} · {activeVideoBook.subject}
+                </div>
+                <h2 id="youtube-lessons-title" style={{ margin: "0.3rem 0 0", color: "#f8fafc", fontSize: "1.3rem" }}>
+                  Choose a unit to learn
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close video lessons"
+                onClick={() => setActiveVideoBook(null)}
+                style={{
+                  width: "40px",
+                  height: "40px",
+                  flexShrink: 0,
+                  display: "grid",
+                  placeItems: "center",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  borderRadius: "12px",
+                  background: "rgba(255,255,255,0.08)",
+                  color: "#e2e8f0",
+                  cursor: "pointer",
+                }}
+              >
+                <X size={19} />
+              </button>
+            </header>
+
+            <div style={{ padding: "1.5rem" }}>
+              <p style={{ margin: "0 0 1.1rem", color: "#cbd5e1", lineHeight: 1.6 }}>
+                Pick a textbook unit and open matching {activeVideoBook.subject} lessons on YouTube.
+              </p>
+              <label htmlFor="youtube-unit-select" style={{ display: "block", marginBottom: "0.45rem", color: "#e2e8f0", fontSize: "0.85rem", fontWeight: "700" }}>
+                Textbook unit
+              </label>
+              <select
+                id="youtube-unit-select"
+                value={selectedVideoUnit}
+                onChange={(event) => setSelectedVideoUnit(event.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "0.85rem 1rem",
+                  border: "1px solid rgba(148,163,184,0.3)",
+                  borderRadius: "12px",
+                  background: "#1e293b",
+                  color: "#f8fafc",
+                  fontSize: "1rem",
+                  outline: "none",
+                }}
+              >
+                {Array.from({ length: 12 }, (_, index) => String(index + 1)).map((unit) => (
+                  <option key={unit} value={unit}>Unit {unit}</option>
+                ))}
+              </select>
+              <a
+                href={youtubeLessonSearch}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setActiveVideoBook(null)}
+                style={{
+                  width: "100%",
+                  marginTop: "1.1rem",
+                  padding: "0.9rem 1rem",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "0.55rem",
+                  borderRadius: "12px",
+                  background: "linear-gradient(135deg, #ef4444, #b91c1c)",
+                  color: "#fff",
+                  fontWeight: "800",
+                  boxShadow: "0 8px 20px rgba(220, 38, 38, 0.25)",
+                }}
+              >
+                <PlayCircle size={19} /> Find Unit {selectedVideoUnit} on YouTube
+              </a>
+              <p style={{ margin: "0.8rem 0 0", color: "#94a3b8", fontSize: "0.78rem", lineHeight: 1.5 }}>
+                YouTube opens matching lesson results for this grade, subject, and unit. Choose the lesson video you want to watch.
+              </p>
             </div>
           </section>
         </div>
