@@ -99,6 +99,67 @@ const shortNoteFiles = [
   "Grade_12_Physics_Unit_05_Basics_of_Electronics_Detailed_Notes.pdf",
 ];
 
+const unitTitles = {
+  "9-Chemistry-1": "Chemistry and Its Importance",
+  "9-Chemistry-2": "Measurements and Scientific Methods",
+  "9-Chemistry-3": "Structure of the Atom",
+  "9-Chemistry-4": "Periodic Classification of Elements",
+  "9-Chemistry-5": "Chemical Bonding",
+  "9-Physics-1": "Physics and Human Society",
+  "9-Physics-2": "Physical Quantities and Measurement",
+  "9-Physics-3": "Motion",
+  "9-Physics-4": "Force, Work, Energy and Power",
+  "9-Physics-5": "Simple Machines",
+  "9-Physics-6": "Oscillation and Waves",
+  "9-Physics-7": "Temperature and Heat",
+
+  "10-Chemistry-1": "Chemical Reactions and Stoichiometry",
+  "10-Chemistry-2": "Solutions",
+  "10-Chemistry-3": "Important Inorganic Compounds",
+  "10-Chemistry-4": "Energy Changes and Electrochemistry",
+  "10-Chemistry-5": "Metals and Nonmetals",
+  "10-Chemistry-6": "Hydrocarbons and Their Natural Sources",
+  "10-Mathematics-1": "Relations and Functions",
+  "10-Mathematics-2": "Polynomial Functions",
+  "10-Mathematics-3": "Exponential and Logarithmic Functions",
+  "10-Mathematics-4": "Trigonometric Functions",
+  "10-Mathematics-5": "Circles",
+  "10-Mathematics-6": "Solid Figures",
+  "10-Mathematics-7": "Coordinate Geometry",
+  "10-Physics-1": "Physical Quantities and Measurement",
+  "10-Physics-2": "Motion",
+  "10-Physics-3": "Mechanical Properties of Matter",
+  "10-Physics-4": "Electricity",
+  "10-Physics-5": "Magnetism",
+  "10-Physics-6": "Electromagnetic Waves and Optics",
+
+  "11-Chemistry-1": "Atomic Structure and Periodic Properties of the Elements",
+  "11-Chemistry-2": "Chemical Bonding",
+  "11-Chemistry-3": "Physical States of Matter",
+  "11-Chemistry-4": "Chemical Kinetics",
+  "11-Chemistry-5": "Chemical Equilibrium",
+  "11-Chemistry-6": "Some Important Oxygen-Containing Organic Compounds",
+  "11-Mathematics-1": "Relations and Functions",
+  "11-Mathematics-2": "Rational Expressions and Rational Functions",
+  "11-Mathematics-3": "Matrices",
+  "11-Mathematics-4": "Determinants and Their Properties",
+  "11-Mathematics-5": "Vectors",
+  "11-Mathematics-6": "Transformations of the Plane",
+  "11-Mathematics-7": "Statistics",
+  "11-Mathematics-8": "Probability",
+
+  "12-Chemistry-1": "Acid-Base Equilibria",
+  "12-Chemistry-2": "Electrochemistry",
+  "12-Chemistry-3": "Industrial Chemistry",
+  "12-Chemistry-4": "Polymers",
+  "12-Chemistry-5": "Introduction to Environmental Chemistry",
+  "12-Mathematics-1": "Sequences and Series",
+  "12-Mathematics-2": "Introduction to Calculus",
+  "12-Mathematics-3": "Statistics",
+  "12-Mathematics-4": "Introduction to Linear Programming",
+  "12-Mathematics-5": "Mathematical Applications in Business",
+};
+
 const prettifyTopic = (filename) => {
   const match = filename.match(/\.pdf$/i);
   if (!match) return filename;
@@ -113,7 +174,7 @@ const prettifyTopic = (filename) => {
     .replace(/\s+/g, " ")
     .trim();
 
-  return topic || "Detailed Notes";
+  return topic || "Unit Notes";
 };
 
 export const shortNotes = shortNoteFiles.map((filename) => {
@@ -125,12 +186,14 @@ export const shortNotes = shortNoteFiles.map((filename) => {
 
   const [, grade, subject, unitFromStandardName, unitFromDetailedName] = match;
 
+  const unitKey = `${grade}-${subject}-${unitFromStandardName || unitFromDetailedName}`;
+
   return {
     filename,
     grade: Number(grade),
     subject,
     unit: Number(unitFromStandardName || unitFromDetailedName),
-    title: prettifyTopic(filename),
+    title: unitTitles[unitKey] || prettifyTopic(filename),
     href: `/short%20notes/${encodeURIComponent(filename)}`,
   };
 }).filter(Boolean);
