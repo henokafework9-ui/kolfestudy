@@ -242,7 +242,7 @@ export default function CommunityPage() {
         }
 
         @media (max-width: 760px) {
-          .community-main { height: var(--community-available-height, calc(100dvh - 72px)) !important; min-height: 0 !important; padding: 0 !important; overflow: hidden; }
+          .community-main { height: var(--community-available-height, calc(100vh - 72px)) !important; min-height: 0 !important; padding: 0 !important; overflow: hidden; }
           .community-shell { height: 100%; min-height: 0; border: 0 !important; border-radius: 0 !important; grid-template-columns: 1fr !important; }
           .community-chat-panel { min-height: 0; }
           .community-sidebar { display: none; }
