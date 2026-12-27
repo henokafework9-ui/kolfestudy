@@ -12,6 +12,38 @@ export default function CommunityPage() {
   const [identity, setIdentity] = useState({ name: 'Student', email: '' });
   const [error, setError] = useState('');
   const bottomRef = useRef(null);
+  const mainRef = useRef(null);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    let frame = 0;
+
+    const updateAvailableHeight = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const viewportHeight = viewport?.height || window.innerHeight;
+        const navbarHeight = document.querySelector('.navbar-sticky')?.getBoundingClientRect().height || 72;
+        mainRef.current?.style.setProperty(
+          '--community-available-height',
+          `${Math.max(0, viewportHeight - navbarHeight)}px`,
+        );
+      });
+    };
+
+    updateAvailableHeight();
+    viewport?.addEventListener('resize', updateAvailableHeight);
+    viewport?.addEventListener('scroll', updateAvailableHeight);
+    window.addEventListener('resize', updateAvailableHeight);
+    window.addEventListener('orientationchange', updateAvailableHeight);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport?.removeEventListener('resize', updateAvailableHeight);
+      viewport?.removeEventListener('scroll', updateAvailableHeight);
+      window.removeEventListener('resize', updateAvailableHeight);
+      window.removeEventListener('orientationchange', updateAvailableHeight);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -106,7 +138,7 @@ export default function CommunityPage() {
   const isMine = (message) => message.email && identity.email && message.email.toLowerCase() === identity.email.toLowerCase();
 
   return (
-    <main className="community-main" style={{ height: 'calc(100dvh - 78px)', minHeight: '620px', padding: '1.25rem', background: 'linear-gradient(135deg, #dbeafe 0%, #ede9fe 48%, #e0f2fe 100%)' }}>
+    <main ref={mainRef} className="community-main" style={{ height: 'calc(100dvh - 78px)', minHeight: '620px', padding: '1.25rem', background: 'linear-gradient(135deg, #dbeafe 0%, #ede9fe 48%, #e0f2fe 100%)' }}>
       <div className="community-shell" style={{ maxWidth: '1050px', height: '100%', margin: '0 auto', display: 'grid', gridTemplateColumns: '240px minmax(0, 1fr)', overflow: 'hidden', borderRadius: '22px', border: '1px solid rgba(148,163,184,.35)' }}>
         <aside className="community-sidebar" style={{ padding: '1.25rem', borderRight: '1px solid #e2e8f0', color: 'white' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '.65rem', marginBottom: '1.5rem' }}>
@@ -119,7 +151,7 @@ export default function CommunityPage() {
           </div>
         </aside>
 
-        <section style={{ minWidth: 0, display: 'grid', gridTemplateRows: '64px minmax(0,1fr) auto' }}>
+        <section className="community-chat-panel" style={{ minWidth: 0, display: 'grid', gridTemplateRows: '64px minmax(0,1fr) auto' }}>
           <header className="community-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 1.25rem', borderBottom: '1px solid #e2e8f0' }}>
             <div><h1 style={{ margin: 0, fontSize: '1.05rem', color: '#1e293b' }}>Study Community</h1><p style={{ margin: 0, color: '#64748b', fontSize: '.78rem' }}>Everyone</p></div>
             <div style={{ width: 38, height: 38, borderRadius: '50%', display: 'grid', placeItems: 'center', background: '#eef2ff', color: '#4f46e5', fontWeight: 800, fontSize: '.78rem' }}>{getInitials(identity.name)}</div>
@@ -148,7 +180,7 @@ export default function CommunityPage() {
             <div ref={bottomRef} />
           </div>
 
-          <form className="community-composer" onSubmit={sendMessage} style={{ padding: '.75rem 1rem', borderTop: '1px solid #e2e8f0' }}>
+          <form className="community-composer" onSubmit={sendMessage} style={{ padding: '.75rem 1rem max(.75rem, env(safe-area-inset-bottom))', borderTop: '1px solid #e2e8f0' }}>
             {preview && <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', marginBottom: '.6rem' }}><div style={{ position: 'relative' }}><img src={preview} alt="Selected preview" style={{ width: 62, height: 62, objectFit: 'cover', borderRadius: 10 }} /><button type="button" onClick={removeImage} aria-label="Remove image" style={{ position: 'absolute', right: -7, top: -7, width: 22, height: 22, border: 0, borderRadius: '50%', background: '#0f172a', color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Trash2 size={12} /></button></div><span style={{ color: '#64748b', fontSize: '.78rem' }}>Image ready to send</span></div>}
             {error && <div style={{ marginBottom: '.55rem', color: '#b91c1c', fontSize: '.78rem', fontWeight: 700 }}>{error}</div>}
             <div style={{ display: 'flex', alignItems: 'center', gap: '.55rem' }}>
@@ -196,6 +228,8 @@ export default function CommunityPage() {
           background-position: 0 0, 13px 13px, 0 0;
           scrollbar-width: thin;
           scrollbar-color: #c7d2fe transparent;
+          min-height: 0;
+          overscroll-behavior: contain;
         }
 
         .community-messages::-webkit-scrollbar {
@@ -208,8 +242,9 @@ export default function CommunityPage() {
         }
 
         @media (max-width: 760px) {
-          .community-main { height: calc(100dvh - 72px) !important; min-height: 560px !important; padding: 0 !important; }
-          .community-shell { border: 0 !important; border-radius: 0 !important; grid-template-columns: 1fr !important; }
+          .community-main { height: var(--community-available-height, calc(100dvh - 72px)) !important; min-height: 0 !important; padding: 0 !important; overflow: hidden; }
+          .community-shell { height: 100%; min-height: 0; border: 0 !important; border-radius: 0 !important; grid-template-columns: 1fr !important; }
+          .community-chat-panel { min-height: 0; }
           .community-sidebar { display: none; }
           .community-messages { background-size: 22px 22px, 22px 22px, 100% 100%; }
         }
