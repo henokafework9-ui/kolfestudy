@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, BrainCircuit, CalendarDays, Check, Copy, FileText, Newspaper, ShieldCheck, Smartphone, Trophy } from 'lucide-react';
+import { ArrowRight, BookOpen, BrainCircuit, CalendarDays, Check, Copy, FileText, Newspaper, ShieldCheck, Smartphone, Sparkles, Trophy } from 'lucide-react';
 
 const TELEBIRR_NUMBER = '0947257165';
 
@@ -204,7 +204,7 @@ export default function ProAccountPage() {
                 aria-pressed={isSelected}
               >
                 {plan.badge && <span className="pro-plan-badge">{plan.badge}</span>}
-                <span className="pro-plan-icon"><CalendarDays size={21} /></span>
+                <span className="pro-plan-icon">{plan.badge ? <Sparkles size={21} /> : <CalendarDays size={21} />}</span>
                 <span className="pro-plan-name">Professional {plan.name}</span>
                 <span className="pro-plan-price"><strong>{plan.amount}</strong> <small>ETB / {plan.period}</small></span>
                 <span className="pro-plan-description">{plan.description}</span>

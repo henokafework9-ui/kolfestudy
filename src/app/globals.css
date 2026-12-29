@@ -335,17 +335,53 @@ main {
 }
 .pro-plan-card:hover { transform: translateY(-4px); border-color: rgba(99, 102, 241, 0.55); box-shadow: 0 16px 30px rgba(79, 70, 229, 0.13); }
 .pro-plan-card.is-selected { border-color: #6366f1; box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12), 0 16px 30px rgba(79, 70, 229, 0.12); }
-.pro-plan-card.is-featured { background: linear-gradient(150deg, #ffffff 0%, #f5f3ff 100%); }
-.pro-plan-badge { position: absolute; top: 1rem; right: 1rem; padding: 0.25rem 0.55rem; border-radius: 999px; background: #ede9fe; color: #6d28d9; font-size: 0.68rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; }
+.pro-plan-card.is-featured {
+  overflow: hidden;
+  border-color: #d6a72c;
+  background: linear-gradient(145deg, #fffdf4 0%, #fff4b8 42%, #f4c94f 100%);
+  box-shadow: 0 16px 34px rgba(180, 118, 0, 0.2);
+  animation: pro-gold-pulse 3.8s ease-in-out infinite;
+}
+.pro-plan-card.is-featured::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.72) 48%, transparent 70%);
+  transform: translateX(-130%);
+  pointer-events: none;
+  animation: pro-gold-shimmer 4.2s ease-in-out infinite;
+}
+.pro-plan-card.is-featured > * { position: relative; z-index: 1; }
+.pro-plan-badge { position: absolute; top: 1rem; right: 1rem; padding: 0.28rem 0.65rem; border: 1px solid rgba(146, 89, 0, 0.28); border-radius: 999px; background: #9a6500; color: #fff8d6; font-size: 0.68rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; box-shadow: 0 5px 12px rgba(120, 76, 0, 0.2); }
 .pro-plan-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 0.85rem; border-radius: 14px; background: #eef2ff; color: #4f46e5; }
+.pro-plan-card.is-featured .pro-plan-icon { background: linear-gradient(145deg, #fff7c2, #d99b17); color: #704800; box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 7px 14px rgba(151, 94, 0, 0.18); }
 .pro-plan-name { color: #475569; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .pro-plan-price { display: flex; align-items: baseline; gap: 0.35rem; margin: 0.25rem 0 0.45rem; }
 .pro-plan-price strong { color: #1e1b4b; font-size: 2.45rem; line-height: 1.1; letter-spacing: -0.06em; }
+.pro-plan-card.is-featured .pro-plan-price strong { color: #6d4300; }
 .pro-plan-price small { color: #64748b; font-size: 0.8rem; font-weight: 800; }
+.pro-plan-card.is-featured .pro-plan-price small { color: #7c570d; }
 .pro-plan-description { color: var(--text-muted); font-size: 0.88rem; line-height: 1.5; }
 .pro-plan-note { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.7rem; color: #047857; font-size: 0.76rem; font-weight: 800; }
+.pro-plan-card.is-featured .pro-plan-note { color: #765000; }
 .pro-plan-action { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: auto; padding-top: 1rem; color: #4f46e5; font-size: 0.82rem; font-weight: 900; }
 .pro-plan-card.is-selected .pro-plan-action { color: #047857; }
+.pro-plan-card.is-featured .pro-plan-action { color: #704800; }
+
+@keyframes pro-gold-shimmer {
+  0%, 44% { transform: translateX(-130%); }
+  70%, 100% { transform: translateX(130%); }
+}
+
+@keyframes pro-gold-pulse {
+  0%, 100% { box-shadow: 0 16px 34px rgba(180, 118, 0, 0.18); }
+  50% { box-shadow: 0 20px 42px rgba(180, 118, 0, 0.31); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pro-plan-card.is-featured,
+  .pro-plan-card.is-featured::before { animation: none; }
+}
 
 .pro-benefit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .pro-benefit { display: flex; gap: 0.85rem; min-height: 130px; padding: 1.15rem; border: 1px solid rgba(99, 102, 241, 0.12); border-radius: 16px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 8px 20px rgba(71, 85, 105, 0.05); transition: transform 0.2s ease, box-shadow 0.2s ease; }
