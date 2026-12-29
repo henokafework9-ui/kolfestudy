@@ -86,7 +86,7 @@ export async function POST(request) {
       schoolName,
       password,
       transactionNumber,
-      amount = 300,
+      plan = 'monthly',
     } = payload;
 
     if (!fullName || !email || !password || !transactionNumber) {
@@ -94,6 +94,16 @@ export async function POST(request) {
     }
 
     const normalizedEmail = String(email).trim().toLowerCase();
+    const planOptions = {
+      monthly: { label: 'Professional Monthly', amount: 30, durationMonths: 1 },
+      yearly: { label: 'Professional Yearly', amount: 200, durationMonths: 12 },
+    };
+    const selectedPlan = planOptions[String(plan).toLowerCase()];
+
+    if (!selectedPlan) {
+      return NextResponse.json({ error: 'Please select a valid monthly or yearly plan.' }, { status: 400 });
+    }
+
     const existingAccount = await getProfessionalStudentByEmail(normalizedEmail);
     if (existingAccount) {
       return NextResponse.json({ error: 'An account with this email already exists. Please log in instead.' }, { status: 409 });
@@ -113,8 +123,9 @@ export async function POST(request) {
     const subscription = await createMonthlySubscription({
       studentEmail: normalizedEmail,
       accountId: account?.id,
-      plan: 'Professional Monthly',
-      amount: Number(amount) || 300,
+      plan: selectedPlan.label,
+      amount: selectedPlan.amount,
+      durationMonths: selectedPlan.durationMonths,
       currency: 'ETB',
       transactionNumber,
       paymentMethod: 'manual',
@@ -125,7 +136,7 @@ export async function POST(request) {
       success: true,
       account,
       subscription,
-      message: 'Professional account and monthly subscription saved to Supabase.',
+      message: `Professional account and ${selectedPlan.label.toLowerCase()} subscription saved to Supabase.`,
     }, { status: 201 });
   } catch (error) {
     console.error('Account creation error:', error);

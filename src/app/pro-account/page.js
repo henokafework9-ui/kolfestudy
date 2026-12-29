@@ -2,10 +2,31 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, BrainCircuit, Check, Copy, FileText, Newspaper, ShieldCheck, Smartphone, Trophy } from 'lucide-react';
+import { ArrowRight, BookOpen, BrainCircuit, CalendarDays, Check, Copy, FileText, Newspaper, ShieldCheck, Smartphone, Trophy } from 'lucide-react';
 
-const MONTHLY_FEE_ETB = 65;
 const TELEBIRR_NUMBER = '0947257165';
+
+const proPlans = [
+  {
+    id: 'monthly',
+    name: 'Monthly',
+    amount: 30,
+    period: 'month',
+    durationMonths: 1,
+    description: 'Flexible access for your everyday study routine.',
+    note: 'Pay month by month',
+  },
+  {
+    id: 'yearly',
+    name: 'Yearly',
+    amount: 200,
+    period: 'year',
+    durationMonths: 12,
+    description: 'The best value for a full year of focused learning.',
+    note: 'Save 160 ETB compared with monthly',
+    badge: 'Best value',
+  },
+];
 
 const proBenefits = [
   {
@@ -60,6 +81,9 @@ export default function ProAccountPage() {
   const [error, setError] = useState('');
   const [session, setSession] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [selectedPlanId, setSelectedPlanId] = useState('monthly');
+
+  const selectedPlan = proPlans.find((plan) => plan.id === selectedPlanId) || proPlans[0];
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -74,6 +98,13 @@ export default function ProAccountPage() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const choosePlan = (planId) => {
+    setSelectedPlanId(planId);
+    window.setTimeout(() => {
+      document.getElementById('create-account')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
   };
 
   const copyTelebirrNumber = async () => {
@@ -107,7 +138,9 @@ export default function ProAccountPage() {
           schoolName: form.schoolName,
           password: form.password,
           transactionNumber: form.transactionNumber,
-          amount: MONTHLY_FEE_ETB,
+          plan: selectedPlan.id,
+          amount: selectedPlan.amount,
+          durationMonths: selectedPlan.durationMonths,
         }),
       });
 
@@ -117,7 +150,7 @@ export default function ProAccountPage() {
         throw new Error(data.error || 'Unable to create account or save payment.');
       }
 
-      setMessage(`Your professional account request has been submitted successfully. Please wait up to 5 hours for approval, or call 0947257165. Your monthly payment of ${MONTHLY_FEE_ETB} ETB was recorded.`);
+      setMessage(`Your professional account request has been submitted successfully. Please wait up to 5 hours for approval, or call 0947257165. Your ${selectedPlan.name.toLowerCase()} payment of ${selectedPlan.amount} ETB was recorded.`);
       setForm({
         fullName: '',
         email: '',
@@ -142,14 +175,44 @@ export default function ProAccountPage() {
           <p>Get your learning resources, exam preparation, and school updates together in one professional student account.</p>
           <div className="pro-hero-points">
             <span><Check size={16} /> Full learning portal access</span>
-            <span><Check size={16} /> Only {MONTHLY_FEE_ETB} ETB per month</span>
+            <span><Check size={16} /> Plans from 30 ETB per month</span>
           </div>
         </div>
         <div className="pro-price-card">
-          <span>Professional Monthly</span>
-          <strong>{MONTHLY_FEE_ETB} <small>ETB</small></strong>
-          <p>Less than the cost of one study handout.</p>
-          <a href="#create-account" className="pro-price-action">Start learning <ArrowRight size={17} /></a>
+          <span>Professional plans</span>
+          <strong>30 <small>ETB / month</small></strong>
+          <p>Or choose a full year for just 200 ETB.</p>
+          <a href="#plans" className="pro-price-action">See plans <ArrowRight size={17} /></a>
+        </div>
+      </section>
+
+      <section id="plans" className="pro-plans-section" aria-labelledby="plans-title">
+        <div className="pro-plans-heading">
+          <span className="badge">Simple student pricing</span>
+          <h2 id="plans-title">Choose the plan that fits your goals</h2>
+          <p>Unlock the complete Kolfe Study experience with a plan made for your study journey.</p>
+        </div>
+        <div className="pro-plan-grid">
+          {proPlans.map((plan) => {
+            const isSelected = selectedPlan.id === plan.id;
+            return (
+              <button
+                type="button"
+                key={plan.id}
+                className={`pro-plan-card${isSelected ? ' is-selected' : ''}${plan.badge ? ' is-featured' : ''}`}
+                onClick={() => choosePlan(plan.id)}
+                aria-pressed={isSelected}
+              >
+                {plan.badge && <span className="pro-plan-badge">{plan.badge}</span>}
+                <span className="pro-plan-icon"><CalendarDays size={21} /></span>
+                <span className="pro-plan-name">Professional {plan.name}</span>
+                <span className="pro-plan-price"><strong>{plan.amount}</strong> <small>ETB / {plan.period}</small></span>
+                <span className="pro-plan-description">{plan.description}</span>
+                <span className="pro-plan-note"><Check size={15} /> {plan.note}</span>
+                <span className="pro-plan-action">{isSelected ? 'Selected plan' : `Choose ${plan.name}`} <ArrowRight size={16} /></span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -157,7 +220,7 @@ export default function ProAccountPage() {
         <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
           <span className="badge">Your Pro membership includes</span>
           <h2 id="pro-benefits-title" style={{ fontSize: 'clamp(1.65rem, 4vw, 2.25rem)', marginTop: '0.35rem' }}>More tools for every study day</h2>
-          <p style={{ color: 'var(--text-muted)', maxWidth: '650px', margin: '0.4rem auto 0' }}>A simple monthly plan that gives you the resources to prepare, practise, and stay on track.</p>
+          <p style={{ color: 'var(--text-muted)', maxWidth: '650px', margin: '0.4rem auto 0' }}>Choose monthly flexibility or save with a yearly plan while you prepare, practise, and stay on track.</p>
         </div>
         <div className="pro-benefit-grid">
           {proBenefits.map(({ icon: Icon, title, text, color }) => (
@@ -177,7 +240,7 @@ export default function ProAccountPage() {
           <span className="badge">Professional Student Access</span>
           <h2 style={{ marginTop: '0.8rem', marginBottom: '0.6rem', fontSize: '2.2rem' }}>Create Your Pro Account</h2>
           <p style={{ color: 'var(--text-muted)', margin: 0 }}>
-            Create a professional student account and pay monthly to unlock premium access.
+            Create a professional student account and choose your plan to unlock premium access.
           </p>
           {session ? (
             <div style={{ marginTop: '0.75rem', color: '#166534', background: '#dcfce7', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '0.7rem 0.9rem', fontWeight: 700 }}>
@@ -224,10 +287,10 @@ export default function ProAccountPage() {
             <div className="pro-payment-heading">
               <span className="pro-payment-icon"><Smartphone size={22} /></span>
               <div>
-                <div className="pro-payment-label">Your monthly plan</div>
-                <div className="pro-payment-title">Professional Monthly</div>
+                <div className="pro-payment-label">Your selected plan</div>
+                <div className="pro-payment-title">Professional {selectedPlan.name}</div>
               </div>
-              <div className="pro-payment-price"><strong>{MONTHLY_FEE_ETB}</strong><span>ETB / month</span></div>
+              <div className="pro-payment-price"><strong>{selectedPlan.amount}</strong><span>ETB / {selectedPlan.period}</span></div>
             </div>
             <div className="pro-telebirr-details">
               <div>
@@ -263,7 +326,7 @@ export default function ProAccountPage() {
           )}
 
           <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%', padding: '1rem' }}>
-            {loading ? 'Creating account...' : 'Create Pro Account & Pay Monthly'}
+            {loading ? 'Creating account...' : `Create Pro Account & Pay ${selectedPlan.name}`}
           </button>
         </form>
       </div>

@@ -308,15 +308,16 @@ export async function createMonthlySubscription({
   studentEmail,
   accountId,
   plan = 'Professional Monthly',
-  amount = 300,
+  amount = 30,
   currency = 'ETB',
   transactionNumber,
   paymentMethod = 'manual',
   status = 'pending',
+  durationMonths = 1,
 }) {
   const now = new Date();
   const expiresAt = new Date(now);
-  expiresAt.setMonth(expiresAt.getMonth() + 1);
+  expiresAt.setMonth(expiresAt.getMonth() + Number(durationMonths || 1));
 
   const payload = {
     student_email: studentEmail,
@@ -346,8 +347,6 @@ export async function createMonthlySubscription({
 
 export async function approveProfessionalStudent({ accountId, email }) {
   const now = new Date();
-  const expiresAt = new Date(now);
-  expiresAt.setMonth(expiresAt.getMonth() + 1);
 
   const { data: account, error: accountError } = await supabase
     .from('student_accounts')
@@ -374,6 +373,10 @@ export async function approveProfessionalStudent({ accountId, email }) {
 
   let subscription = null;
   if (subscriptions && subscriptions[0]) {
+    const durationMonths = String(subscriptions[0].plan || '').toLowerCase().includes('year') ? 12 : 1;
+    const expiresAt = new Date(now);
+    expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
+
     const { data: updated, error: updateError } = await supabase
       .from('student_subscriptions')
       .update({

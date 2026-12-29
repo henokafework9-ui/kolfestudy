@@ -305,6 +305,48 @@ main {
 .pro-price-action { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.65rem 0.85rem; border-radius: 10px; background: #fff; color: #4338ca; font-size: 0.9rem; font-weight: 800; }
 .pro-price-action:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22); }
 
+.pro-plans-section {
+  margin: 2.25rem auto 3rem;
+  padding: 2rem;
+  border: 1px solid rgba(129, 140, 248, 0.16);
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.58);
+  box-shadow: 0 18px 45px rgba(79, 70, 229, 0.08);
+}
+.pro-plans-heading { text-align: center; margin-bottom: 1.35rem; }
+.pro-plans-heading h2 { margin: 0.45rem 0 0.3rem; font-size: clamp(1.55rem, 3vw, 2.1rem); color: var(--dark); }
+.pro-plans-heading p { color: var(--text-muted); }
+.pro-plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; max-width: 780px; margin: 0 auto; }
+.pro-plan-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 285px;
+  padding: 1.35rem;
+  border: 2px solid rgba(148, 163, 184, 0.2);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--dark);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.pro-plan-card:hover { transform: translateY(-4px); border-color: rgba(99, 102, 241, 0.55); box-shadow: 0 16px 30px rgba(79, 70, 229, 0.13); }
+.pro-plan-card.is-selected { border-color: #6366f1; box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12), 0 16px 30px rgba(79, 70, 229, 0.12); }
+.pro-plan-card.is-featured { background: linear-gradient(150deg, #ffffff 0%, #f5f3ff 100%); }
+.pro-plan-badge { position: absolute; top: 1rem; right: 1rem; padding: 0.25rem 0.55rem; border-radius: 999px; background: #ede9fe; color: #6d28d9; font-size: 0.68rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; }
+.pro-plan-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 0.85rem; border-radius: 14px; background: #eef2ff; color: #4f46e5; }
+.pro-plan-name { color: #475569; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.pro-plan-price { display: flex; align-items: baseline; gap: 0.35rem; margin: 0.25rem 0 0.45rem; }
+.pro-plan-price strong { color: #1e1b4b; font-size: 2.45rem; line-height: 1.1; letter-spacing: -0.06em; }
+.pro-plan-price small { color: #64748b; font-size: 0.8rem; font-weight: 800; }
+.pro-plan-description { color: var(--text-muted); font-size: 0.88rem; line-height: 1.5; }
+.pro-plan-note { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.7rem; color: #047857; font-size: 0.76rem; font-weight: 800; }
+.pro-plan-action { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: auto; padding-top: 1rem; color: #4f46e5; font-size: 0.82rem; font-weight: 900; }
+.pro-plan-card.is-selected .pro-plan-action { color: #047857; }
+
 .pro-benefit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .pro-benefit { display: flex; gap: 0.85rem; min-height: 130px; padding: 1.15rem; border: 1px solid rgba(99, 102, 241, 0.12); border-radius: 16px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 8px 20px rgba(71, 85, 105, 0.05); transition: transform 0.2s ease, box-shadow 0.2s ease; }
 .pro-benefit:hover { transform: translateY(-3px); box-shadow: 0 14px 28px rgba(79, 70, 229, 0.12); }
@@ -343,11 +385,13 @@ main {
 @media (max-width: 800px) {
   .pro-hero { grid-template-columns: 1fr; }
   .pro-price-card { max-width: 360px; }
+  .pro-plan-grid { grid-template-columns: 1fr; max-width: 480px; }
   .pro-benefit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 520px) {
   .pro-hero { padding: 1.5rem; border-radius: 20px; }
+  .pro-plans-section { padding: 1.2rem; border-radius: 20px; }
   .pro-benefit-grid { grid-template-columns: 1fr; }
   .pro-payment-heading { align-items: flex-start; }
   .pro-payment-price { padding-top: 0.18rem; }

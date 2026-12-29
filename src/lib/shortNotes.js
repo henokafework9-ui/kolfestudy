@@ -97,6 +97,102 @@ const shortNoteFiles = [
   "Grade_12_Physics_Unit_03_Fluid_Mechanics_Detailed_Notes.pdf",
   "Grade_12_Physics_Unit_04_Electromagnetism_Detailed_Notes.pdf",
   "Grade_12_Physics_Unit_05_Basics_of_Electronics_Detailed_Notes.pdf",
+
+  // Grade 9
+  "Grade_9_Economics_01_Unit_1_Introducing_Economics.pdf",
+  "Grade_9_Economics_02_Unit_2_The_Basic_Economic_Problems_and_Economic.pdf",
+  "Grade_9_Economics_03_Unit_3_Economic_Resources_and_Markets.pdf",
+  "Grade_9_Economics_04_Unit_4_Introduction_to_Demand_and_Supply.pdf",
+  "Grade_9_Economics_05_Unit_5_Introduction_to_Production_and_Cost.pdf",
+  "Grade_9_Economics_06_Unit_6_Introduction_to_Money.pdf",
+  "Grade_9_Economics_07_Unit_7_Introduction_to_Macroeconomics.pdf",
+  "Grade_9_Economics_08_Unit_8_Basic_Entrepreneurship.pdf",
+  "Grade_9_History_Unit_01_The_Discipline_of_History_and_Human_Evolution.pdf",
+  "Grade_9_History_Unit_02_Ancient_World_Civilizations_up_to_c_500.pdf",
+  "Grade_9_History_Unit_03_Peoples_and_States_in_Ethiopia_and_the_Horn.pdf",
+  "Grade_9_History_Unit_04_The_Middle_Ages_and_Early_Modern_World_c.pdf",
+  "Grade_9_History_Unit_05_Peoples_and_States_of_Africa_to_1500.pdf",
+  "Grade_9_History_Unit_06_Africa_and_the_Outside_World_1500_1880s.pdf",
+  "Grade_9_History_Unit_07_States_Principalities_Population_Movements.pdf",
+  "Grade_9_History_Unit_08_Political_Social_and_Economic_Processes.pdf",
+  "Grade_9_History_Unit_09_The_Age_of_Revolutions_1750s_to_1815.pdf",
+
+  // Grade 10
+  "Grade_10_Economics_Unit_01_Unit_1_Theory_of_Consumer_Behaviour.pdf",
+  "Grade_10_Economics_Unit_02_Unit_2_Theories_of_Demand_and_Supply.pdf",
+  "Grade_10_Economics_Unit_03_Unit_3_Theories_of_Production_and_Cost.pdf",
+  "Grade_10_Economics_Unit_04_Unit_4_Market_Structure.pdf",
+  "Grade_10_Economics_Unit_05_Unit_5_Banking_and_Finance.pdf",
+  "Grade_10_Economics_Unit_06_Unit_6_Economic_Growth.pdf",
+  "Grade_10_Geography_Unit_01_Landforms_of_Africa.pdf",
+  "Grade_10_Geography_Unit_02_Climate_of_Africa.pdf",
+  "Grade_10_Geography_Unit_03_Natural_Resource_Base_of_Africa.pdf",
+  "Grade_10_Geography_Unit_04_Population_of_Africa.pdf",
+  "Grade_10_Geography_Unit_05_Major_Economic_and_Cultural_Activities.pdf",
+  "Grade_10_Geography_Unit_06_Human_Natural_Environment_Interactions.pdf",
+  "Grade_10_Geography_Unit_07_Geographic_Issues_and_Public_Concerns.pdf",
+  "Grade_10_Geography_Unit_08_Geospatial_Information_and_Data_Processing.pdf",
+  "Grade_10_History_Unit_01_Development_of_Capitalism_and_Nationalism.pdf",
+  "Grade_10_History_Unit_02_Africa_and_the_Colonial_Experience_1880s.pdf",
+  "Grade_10_History_Unit_03_Social_Economic_and_Political_Developments.pdf",
+  "Grade_10_History_Unit_04_Society_and_Politics_in_the_Age_of_World.pdf",
+  "Grade_10_History_Unit_05_Global_and_Regional_Developments_Since.pdf",
+  "Grade_10_History_Unit_06_Ethiopia_Internal_Developments_and_External.pdf",
+  "Grade_10_History_Unit_07_Africa_Since_1960.pdf",
+  "Grade_10_History_Unit_08_Post_1991_Developments_in_Ethiopia.pdf",
+  "Grade_10_History_Unit_09_Indigenous_Knowledge_and_Heritages_of_Ethiopia.pdf",
+
+  // Grade 11
+  "Grade_11_Economics_Unit_01_Unit_1_Theory_of_Consumer_Behavior_and.pdf",
+  "Grade_11_Economics_Unit_02_Unit_2_Market_Structure_and_the_Decision.pdf",
+  "Grade_11_Economics_Unit_03_Unit_3_National_Income_Accounting.pdf",
+  "Grade_11_Economics_Unit_04_Unit_4_Consumption_Saving_and_Investment.pdf",
+  "Grade_11_Economics_Unit_05_Unit_5_Trade_and_Finance.pdf",
+  "Grade_11_Economics_Unit_06_Unit_6_Economic_Development.pdf",
+  "Grade_11_Economics_Unit_07_Unit_7_Main_Sectors_Sectorial_Policies.pdf",
+  "Grade_11_Geography_Unit_01_Formation_of_the_Continents.pdf",
+  "Grade_11_Geography_Unit_02_Climate_Classification_and_Climate_Regions.pdf",
+  "Grade_11_Geography_Unit_03_Natural_Resources_and_Conflicts_Over.pdf",
+  "Grade_11_Geography_Unit_04_Global_Population_Dynamics_and_Challenges.pdf",
+  "Grade_11_Geography_Unit_05_Geography_and_Economic_Development.pdf",
+  "Grade_11_Geography_Unit_06_Major_Global_Environmental_Changes.pdf",
+  "Grade_11_Geography_Unit_07_Geographic_Issues_and_Public_Concerns.pdf",
+  "Grade_11_History_Unit_01_History_Historiography_and_Human_Evolution.pdf",
+  "Grade_11_History_Unit_02_Major_Spots_of_Ancient_World_Civilizations.pdf",
+  "Grade_11_History_Unit_03_Peoples_States_and_Historical_Processes.pdf",
+  "Grade_11_History_Unit_04_The_Middle_Ages_and_Early_Modern_World.pdf",
+  "Grade_11_History_Unit_05_Peoples_and_States_of_Africa_to_1500.pdf",
+  "Grade_11_History_Unit_06_Africa_and_the_Outside_World_1500_1880.pdf",
+  "Grade_11_History_Unit_07_States_Principalities_Population_Movements.pdf",
+  "Grade_11_History_Unit_08_Political_Social_and_Economic_Processes.pdf",
+  "Grade_11_History_Unit_09_The_Age_of_Revolutions_1789_1815.pdf",
+
+  // Grade 12
+  "Grade_12_Economics_Unit_01_The_Fundamental_Concepts_of_Macroeconomics.pdf",
+  "Grade_12_Economics_Unit_02_Aggregate_Demand_and_Aggregate_Supply.pdf",
+  "Grade_12_Economics_Unit_03_Market_Failure_and_Consumer_Protection.pdf",
+  "Grade_12_Economics_Unit_04_Macroeconomic_Policy_Instruments.pdf",
+  "Grade_12_Economics_Unit_05_Tax_Theory_and_Practice.pdf",
+  "Grade_12_Economics_Unit_06_Poverty_and_Inequality.pdf",
+  "Grade_12_Economics_Unit_07_Macroeconomic_Reforms_in_Ethiopia.pdf",
+  "Grade_12_Economics_Unit_08_Economy_Environment_and_Climate_Change.pdf",
+  "Grade_12_Geography_Unit_01_Major_Geological_Processes_Associated.pdf",
+  "Grade_12_Geography_Unit_02_Climate_Change.pdf",
+  "Grade_12_Geography_Unit_03_Management_of_Conflict_Over_Resources.pdf",
+  "Grade_12_Geography_Unit_04_Population_Policies_Programs_and_the.pdf",
+  "Grade_12_Geography_Unit_05_Challenges_of_Economic_Development.pdf",
+  "Grade_12_Geography_Unit_06_Solutions_to_Environmental_and_Sustainability.pdf",
+  "Grade_12_Geography_Unit_07_Contemporary_Global_Geographic_Issues.pdf",
+  "Grade_12_Geography_Unit_08_Geographical_Enquiry_and_Map_Making.pdf",
+  "Grade_12_History_Unit_01_Development_of_Capitalism_and_Nationalism.pdf",
+  "Grade_12_History_Unit_02_Africa_and_the_Colonial_Experience_1880s.pdf",
+  "Grade_12_History_Unit_03_Social_Economic_and_Political_Developments.pdf",
+  "Grade_12_History_Unit_04_Society_and_Politics_in_the_Age_of_World.pdf",
+  "Grade_12_History_Unit_05_Global_and_Regional_Developments_Since.pdf",
+  "Grade_12_History_Unit_06_Ethiopia_Internal_Developments_and_External.pdf",
+  "Grade_12_History_Unit_07_Africa_since_the_1960s.pdf",
+  "Grade_12_History_Unit_08_Post_1991_Developments_in_Ethiopia.pdf",
+  "Grade_12_History_Unit_09_Indigenous_Knowledge_Systems_and_Heritages.pdf",
 ];
 
 const unitTitles = {
@@ -166,9 +262,10 @@ const prettifyTopic = (filename) => {
 
   const topic = filename
     .replace(/\.pdf$/i, "")
-    .replace(/^Grade_\d+_[^_]+_(?:Unit_\d+_|Detailed_Unit_\d+)/, "")
+    .replace(/^Grade_\d+_[^_]+_(?:Detailed_Unit_\d+_|Unit_\d+_|\d+_Unit_\d+_)/, "")
     .replace(/^[_-]+/, "")
     .replace(/[_-]+/g, " ")
+    .replace(/\bUnit\s+\d+\b/gi, "")
     .replace(/\b(complete|detailed|notes)\b/gi, "")
     .replace(/\b(1|2)$/g, "")
     .replace(/\s+/g, " ")
@@ -179,20 +276,21 @@ const prettifyTopic = (filename) => {
 
 export const shortNotes = shortNoteFiles.map((filename) => {
   const match = filename.match(
-    /^Grade_(\d+)_([^_]+)_(?:Unit_(\d+)|Detailed_Unit_(\d+))/
+    /^Grade_(\d+)_([^_]+)_(?:Unit_(\d+)|Detailed_Unit_(\d+)|(\d+)_Unit_\d+)/
   );
 
   if (!match) return null;
 
-  const [, grade, subject, unitFromStandardName, unitFromDetailedName] = match;
+  const [, grade, subject, unitFromStandardName, unitFromDetailedName, unitFromNumberedName] = match;
 
-  const unitKey = `${grade}-${subject}-${unitFromStandardName || unitFromDetailedName}`;
+  const unit = Number(unitFromStandardName || unitFromDetailedName || unitFromNumberedName);
+  const unitKey = `${grade}-${subject}-${unit}`;
 
   return {
     filename,
     grade: Number(grade),
     subject,
-    unit: Number(unitFromStandardName || unitFromDetailedName),
+    unit,
     title: unitTitles[unitKey] || prettifyTopic(filename),
     href: `/short%20notes/${encodeURIComponent(filename)}`,
   };
