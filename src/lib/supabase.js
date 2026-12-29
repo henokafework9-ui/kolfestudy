@@ -552,6 +552,54 @@ export async function deleteMessage(id) {
 }
 
 // ---------------- COMMUNITY CHAT ----------------
+const COMMUNITY_REPLY_PREFIX = '[[REPLY_META:';
+const COMMUNITY_REPLY_SUFFIX = ']]\n';
+
+function sanitizeReplyMeta(replyTo) {
+  if (!replyTo || !replyTo.id) return null;
+  return {
+    id: String(replyTo.id),
+    name: String(replyTo.name || 'Student').trim().slice(0, 80) || 'Student',
+    text: String(replyTo.text || '').trim().slice(0, 200),
+    has_image: Boolean(replyTo.has_image ?? replyTo.hasImage),
+  };
+}
+
+function formatCommunityMessage(item) {
+  if (!item) return null;
+
+  let text = typeof item.text === 'string' ? item.text : '';
+  let replyTo = null;
+
+  if (item.reply_to_id != null && String(item.reply_to_id).trim() !== '') {
+    replyTo = {
+      id: String(item.reply_to_id),
+      name: item.reply_to_name || 'Student',
+      text: item.reply_to_text || '',
+      has_image: Boolean(item.reply_to_image),
+    };
+  } else if (text.startsWith(COMMUNITY_REPLY_PREFIX)) {
+    const endIdx = text.indexOf(COMMUNITY_REPLY_SUFFIX);
+    if (endIdx !== -1) {
+      const rawMeta = text.slice(COMMUNITY_REPLY_PREFIX.length, endIdx);
+      try {
+        const parsed = JSON.parse(rawMeta);
+        replyTo = sanitizeReplyMeta(parsed);
+        text = text.slice(endIdx + COMMUNITY_REPLY_SUFFIX.length);
+      } catch {
+        // Leave text untouched if marker is malformed
+      }
+    }
+  }
+
+  return {
+    ...item,
+    id: item.id?.toString(),
+    text,
+    reply_to: replyTo,
+  };
+}
+
 export async function getCommunityMessages() {
   const { data, error } = await supabase
     .from('community_messages')
@@ -560,26 +608,103 @@ export async function getCommunityMessages() {
     .limit(300);
 
   if (error) throw error;
-  return (data || []).map((item) => ({
-    ...item,
-    id: item.id?.toString(),
-  }));
+  return (data || []).map(formatCommunityMessage);
 }
 
-export async function addCommunityMessage({ name, email, text, imageUrl }) {
-  const payload = {
+export async function addCommunityMessage({ name, email, text, imageUrl, replyTo = null }) {
+  const cleanText = text || '';
+  const replyMeta = sanitizeReplyMeta(replyTo);
+
+  const basePayload = {
     name,
     email,
-    text: text || '',
+    text: cleanText,
     image_url: imageUrl || '',
   };
 
+  if (replyMeta) {
+    const numericReplyId = /^\d+$/.test(replyMeta.id) ? Number(replyMeta.id) : null;
+    const withColumnsPayload = {
+      ...basePayload,
+      reply_to_id: numericReplyId,
+      reply_to_name: replyMeta.name,
+      reply_to_text: replyMeta.text,
+      reply_to_image: replyMeta.has_image,
+    };
+
+    const res = await supabase
+      .from('community_messages')
+      .insert([withColumnsPayload])
+      .select()
+      .single();
+
+    if (!res.error) {
+      return formatCommunityMessage(res.data);
+    }
+
+    const errMsg = String(res.error.message || '');
+    const missingReplyColumn =
+      res.error.code === 'PGRST204' ||
+      res.error.code === '42703' ||
+      errMsg.includes('reply_to_');
+
+    if (missingReplyColumn) {
+      throw new Error(
+        'Replies require the new database columns. Please run the updated supabase_schema.sql migration in your Supabase SQL Editor.'
+      );
+    }
+
+    throw res.error;
+  }
+
   const { data, error } = await supabase
     .from('community_messages')
-    .insert([payload])
+    .insert([basePayload])
     .select()
     .single();
 
   if (error) throw error;
-  return data;
+  return formatCommunityMessage(data);
+}
+
+export async function deleteCommunityMessage({ id, email }) {
+  const messageId = String(id || '').trim();
+  const requesterEmail = String(email || '').trim().toLowerCase();
+
+  if (!messageId) {
+    return { deleted: false, status: 400, error: 'Message ID is required.' };
+  }
+
+  const { data: existing, error: fetchError } = await supabase
+    .from('community_messages')
+    .select('id, email')
+    .eq('id', messageId)
+    .maybeSingle();
+
+  if (fetchError) throw fetchError;
+  if (!existing) {
+    return { deleted: false, status: 404, error: 'Message not found.' };
+  }
+
+  const ownerEmail = String(existing.email || '').trim().toLowerCase();
+  if (!ownerEmail || !requesterEmail || ownerEmail !== requesterEmail) {
+    return { deleted: false, status: 403, error: 'You can only delete your own messages.' };
+  }
+
+  const { data: deletedRows, error: deleteError } = await supabase
+    .from('community_messages')
+    .delete()
+    .eq('id', messageId)
+    .select('id');
+
+  if (deleteError) throw deleteError;
+  if (!deletedRows || deletedRows.length === 0) {
+    return {
+      deleted: false,
+      status: 403,
+      error: 'Unable to delete this message. Please check database delete permissions.',
+    };
+  }
+
+  return { deleted: true, id: messageId };
 }

@@ -104,8 +104,32 @@ CREATE TABLE IF NOT EXISTS public.community_messages (
   email TEXT,
   text TEXT DEFAULT '',
   image_url TEXT DEFAULT '',
+  reply_to_id BIGINT,
+  reply_to_name TEXT DEFAULT '',
+  reply_to_text TEXT DEFAULT '',
+  reply_to_image BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Add reply columns if community_messages already exists
+ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS reply_to_id BIGINT;
+ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS reply_to_name TEXT DEFAULT '';
+ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS reply_to_text TEXT DEFAULT '';
+ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS reply_to_image BOOLEAN DEFAULT false;
+
+-- Migrate any previously encoded [[REPLY_META:...]] rows into dedicated columns and clean `text`
+UPDATE public.community_messages
+SET
+  reply_to_id = CASE
+    WHEN ((regexp_match(text, '^\[\[REPLY_META:(\{.*?\})\]\]\n'))[1]::jsonb->>'id') ~ '^\d+$'
+    THEN ((regexp_match(text, '^\[\[REPLY_META:(\{.*?\})\]\]\n'))[1]::jsonb->>'id')::BIGINT
+    ELSE NULL
+  END,
+  reply_to_name = COALESCE((regexp_match(text, '^\[\[REPLY_META:(\{.*?\})\]\]\n'))[1]::jsonb->>'name', 'Student'),
+  reply_to_text = COALESCE((regexp_match(text, '^\[\[REPLY_META:(\{.*?\})\]\]\n'))[1]::jsonb->>'text', ''),
+  reply_to_image = COALESCE(((regexp_match(text, '^\[\[REPLY_META:(\{.*?\})\]\]\n'))[1]::jsonb->>'has_image')::BOOLEAN, false),
+  text = regexp_replace(text, '^\[\[REPLY_META:\{.*?\}\]\]\n', '')
+WHERE text ~ '^\[\[REPLY_META:\{.*?\}\]\]\n';
 
 -- 6. CONFIGURE ROW LEVEL SECURITY (RLS) FOR MESSAGES AND OTHER TABLES
 -- Disabling RLS allows public SELECT/INSERT/DELETE without policy blocking issues.

@@ -1,7 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ImagePlus, Loader2, Send, Trash2, Users, Wifi } from 'lucide-react';
+import {
+  ArrowDown,
+  Image as ImageIcon,
+  ImagePlus,
+  Loader2,
+  Reply,
+  Send,
+  Trash2,
+  Users,
+  Wifi,
+  X,
+} from 'lucide-react';
 
 export default function CommunityPage() {
   const [messages, setMessages] = useState([]);
@@ -17,14 +28,24 @@ export default function CommunityPage() {
   const [scrollProgress, setScrollProgress] = useState(0);
   const [highlightedId, setHighlightedId] = useState(null);
   const [animatedIds, setAnimatedIds] = useState(() => new Set());
+  const [replyingTo, setReplyingTo] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [exitingIds, setExitingIds] = useState(() => new Set());
+  const [replyToast, setReplyToast] = useState('');
 
   const mainRef = useRef(null);
   const messagesRef = useRef(null);
   const contentRef = useRef(null);
   const bottomRef = useRef(null);
+  const inputRef = useRef(null);
+  const messageNodesRef = useRef(new Map());
   const scrollAnimRef = useRef(0);
   const pendingScrollRef = useRef(0);
   const highlightTimerRef = useRef(null);
+  const replyToastTimerRef = useRef(null);
+  const deleteAnimTimersRef = useRef(new Map());
   const hasLoadedRef = useRef(false);
   const prevLastIdRef = useRef(null);
   const prevCountRef = useRef(0);
@@ -153,7 +174,7 @@ export default function CommunityPage() {
         const viewportHeight = viewport?.height || window.innerHeight;
         const viewportTop = viewport?.offsetTop || 0;
         const navbarBottom = navbarRect ? Math.max(0, navbarRect.bottom) : navbarHeight;
-        const isMobile = window.matchMedia('(max-width: 760px)').matches;
+        const isMobile = window.matchMedia('(max-width: 760px), (max-height: 520px)').matches;
 
         el.style.setProperty('--community-navbar-height', `${navbarHeight}px`);
 
@@ -216,7 +237,7 @@ export default function CommunityPage() {
         setMessages((current) => {
           if (
             current.length === data.length &&
-            current[current.length - 1]?.id === data[data.length - 1]?.id
+            current.every((item, idx) => item.id === data[idx]?.id && item.text === data[idx]?.text)
           ) {
             return current;
           }
@@ -234,6 +255,9 @@ export default function CommunityPage() {
       clearInterval(timer);
       cancelScrollAnimation();
       if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      if (replyToastTimerRef.current) clearTimeout(replyToastTimerRef.current);
+      deleteAnimTimersRef.current.forEach((t) => clearTimeout(t));
+      deleteAnimTimersRef.current.clear();
     };
   }, [cancelScrollAnimation]);
 
@@ -347,6 +371,130 @@ export default function CommunityPage() {
     setPreview('');
   };
 
+  const showReplyToast = useCallback((msg) => {
+    setReplyToast(msg);
+    if (replyToastTimerRef.current) clearTimeout(replyToastTimerRef.current);
+    replyToastTimerRef.current = setTimeout(() => {
+      setReplyToast('');
+    }, 2400);
+  }, []);
+
+  const startReply = useCallback((message) => {
+    setError('');
+    setReplyingTo({
+      id: String(message.id),
+      name: message.name || 'Student',
+      text: String(message.text || '').trim().slice(0, 200),
+      has_image: Boolean(message.image_url),
+    });
+    requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  const cancelReply = useCallback(() => {
+    setReplyingTo(null);
+  }, []);
+
+  const jumpToMessage = useCallback((targetId) => {
+    const id = String(targetId || '');
+    const node = messageNodesRef.current.get(id);
+    if (!node) {
+      showReplyToast('Original message is no longer available.');
+      return;
+    }
+
+    handleUserScrollIntent();
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    node.scrollIntoView({
+      behavior: prefersReduced ? 'auto' : 'smooth',
+      block: 'center',
+    });
+    flashLatestMessage(id);
+  }, [flashLatestMessage, handleUserScrollIntent, showReplyToast]);
+
+  const openDeleteModal = useCallback((message) => {
+    setDeleteError('');
+    setDeleteTarget(message);
+  }, []);
+
+  const closeDeleteModal = useCallback(() => {
+    if (deletingId) return;
+    setDeleteTarget(null);
+    setDeleteError('');
+  }, [deletingId]);
+
+  const confirmDelete = useCallback(async () => {
+    if (!deleteTarget || deletingId) return;
+
+    const targetId = String(deleteTarget.id);
+    setDeletingId(targetId);
+    setDeleteError('');
+
+    try {
+      const params = new URLSearchParams({
+        id: targetId,
+        email: identity.email || '',
+      });
+      const response = await fetch(`/api/community?${params.toString()}`, {
+        method: 'DELETE',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not delete message.');
+
+      setDeleteTarget(null);
+      setExitingIds((prev) => {
+        const next = new Set(prev);
+        next.add(targetId);
+        return next;
+      });
+
+      if (replyingTo?.id === targetId) {
+        setReplyingTo(null);
+      }
+
+      const timer = setTimeout(() => {
+        deleteAnimTimersRef.current.delete(targetId);
+        knownIdsRef.current.delete(targetId);
+        messageNodesRef.current.delete(targetId);
+        setMessages((current) => current.filter((m) => String(m.id) !== targetId));
+        setExitingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(targetId);
+          return next;
+        });
+        setAnimatedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(targetId);
+          return next;
+        });
+      }, 220);
+
+      deleteAnimTimersRef.current.set(targetId, timer);
+    } catch (err) {
+      setDeleteError(err.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }, [deleteTarget, deletingId, identity.email, replyingTo]);
+
+  useEffect(() => {
+    if (!deleteTarget && !replyingTo) return;
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return;
+      if (deleteTarget) {
+        closeDeleteModal();
+      } else if (replyingTo) {
+        cancelReply();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteTarget, replyingTo, closeDeleteModal, cancelReply]);
+
   const sendMessage = async (event) => {
     event.preventDefault();
     if (!text.trim() && !image) return;
@@ -368,7 +516,12 @@ export default function CommunityPage() {
       const response = await fetch('/api/community', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...identity, text: text.trim(), imageUrl }),
+        body: JSON.stringify({
+          ...identity,
+          text: text.trim(),
+          imageUrl,
+          replyTo: replyingTo,
+        }),
       });
       const saved = await response.json();
       if (!response.ok) throw new Error(saved.error || 'Message could not be sent');
@@ -376,6 +529,7 @@ export default function CommunityPage() {
       forceScrollRef.current = true;
       setMessages((current) => [...current, saved]);
       setText('');
+      setReplyingTo(null);
       removeImage();
     } catch (err) {
       setError(err.message);
@@ -391,7 +545,7 @@ export default function CommunityPage() {
   const canSend = !sending && (Boolean(text.trim()) || Boolean(image));
 
   return (
-    <main ref={mainRef} className="community-main" style={{ height: 'calc(100dvh - 78px)', minHeight: '620px', padding: '1.25rem' }}>
+    <main ref={mainRef} className="community-main">
       <div className="community-shell">
         <aside className="community-sidebar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '.65rem', marginBottom: '1.5rem' }}>
@@ -404,28 +558,54 @@ export default function CommunityPage() {
           </div>
           <div style={{ marginTop: '1rem', borderRadius: 14, padding: '.85rem 1rem', background: 'rgba(15,23,42,.18)', border: '1px solid rgba(255,255,255,.08)', fontSize: '.78rem', color: '#e0e7ff' }}>
             <strong style={{ display: 'block', marginBottom: '.2rem', color: '#ffffff' }}>{messages.length} {messages.length === 1 ? 'message' : 'messages'}</strong>
-            <span style={{ color: '#c7d2fe' }}>Composer pinned at the top for quick posting.</span>
+            <span style={{ color: '#c7d2fe' }}>Hover or tap any message to reply, or delete your own.</span>
           </div>
         </aside>
 
         <section className="community-chat-panel">
           <header className="community-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '.7rem' }}>
-              <div>
-                <h1 style={{ margin: 0, fontSize: '1.05rem', color: '#1e293b' }}>Study Community</h1>
-                <p style={{ margin: 0, color: '#64748b', fontSize: '.76rem', display: 'flex', alignItems: 'center', gap: '.35rem' }}>
+            <div className="community-header-info">
+              <div style={{ minWidth: 0 }}>
+                <h1 className="community-header-title">Study Community</h1>
+                <p className="community-header-sub">
                   <span className="community-live-dot" />
-                  Everyone · {messages.length} {messages.length === 1 ? 'message' : 'messages'}
+                  <span>Everyone · {messages.length} {messages.length === 1 ? 'message' : 'messages'}</span>
                 </p>
               </div>
             </div>
-            <div style={{ width: 38, height: 38, borderRadius: '50%', display: 'grid', placeItems: 'center', background: '#eef2ff', color: '#4f46e5', fontWeight: 800, fontSize: '.78rem' }}>{getInitials(identity.name)}</div>
+            <div className="community-header-avatar">{getInitials(identity.name)}</div>
           </header>
 
           <form
             className={`community-composer ${isScrolledFromTop ? 'is-elevated' : ''}`}
             onSubmit={sendMessage}
           >
+            {replyingTo && (
+              <div className="community-reply-bar" role="status" aria-live="polite">
+                <div className="community-reply-bar-content">
+                  <div className="community-reply-bar-title">
+                    <Reply size={13} />
+                    <span>Replying to {replyingTo.name}</span>
+                  </div>
+                  <div className="community-reply-bar-snippet">
+                    {replyingTo.has_image && <ImageIcon size={12} style={{ flexShrink: 0 }} />}
+                    <span>
+                      {replyingTo.text || (replyingTo.has_image ? 'Photo' : 'Message')}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={cancelReply}
+                  className="community-reply-cancel-btn"
+                  aria-label="Cancel reply"
+                  title="Cancel reply (Esc)"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            )}
+
             <div className="community-input-row">
               <label title="Add image" className="community-upload-btn">
                 <ImagePlus size={20} />
@@ -437,6 +617,7 @@ export default function CommunityPage() {
                 />
               </label>
               <input
+                ref={inputRef}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
                 onFocus={() => {
@@ -450,7 +631,11 @@ export default function CommunityPage() {
                 }}
                 enterKeyHint="send"
                 autoComplete="off"
-                placeholder="Write a message to the community..."
+                placeholder={
+                  replyingTo
+                    ? `Reply to ${replyingTo.name}...`
+                    : 'Write a message to the community...'
+                }
                 className="community-text-input"
               />
               <button
@@ -515,15 +700,23 @@ export default function CommunityPage() {
               )}
 
               {messages.map((message, index) => {
+                const msgId = String(message.id);
                 const mine = isMine(message);
                 const shouldAnimate = animatedIds.has(message.id);
-                const isHighlighted = highlightedId === message.id;
+                const isHighlighted = highlightedId === msgId || highlightedId === message.id;
+                const isExiting = exitingIds.has(msgId);
+                const isActiveAction =
+                  replyingTo?.id === msgId || String(deleteTarget?.id || '') === msgId;
                 const delayMs = shouldAnimate ? Math.min(index % 8, 6) * 45 : 0;
 
                 return (
                   <div
-                    key={message.id}
-                    className={`community-message-row ${mine ? 'is-mine' : 'is-other'} ${shouldAnimate ? 'is-entering' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
+                    key={msgId}
+                    ref={(el) => {
+                      if (el) messageNodesRef.current.set(msgId, el);
+                      else messageNodesRef.current.delete(msgId);
+                    }}
+                    className={`community-message-row ${mine ? 'is-mine' : 'is-other'} ${shouldAnimate ? 'is-entering' : ''} ${isHighlighted ? 'is-highlighted' : ''} ${isExiting ? 'is-exiting' : ''} ${isActiveAction ? 'is-action-active' : ''}`}
                     style={{ animationDelay: `${delayMs}ms` }}
                   >
                     {!mine && (
@@ -535,23 +728,96 @@ export default function CommunityPage() {
                       {!mine && (
                         <div className="community-author">{message.name || 'Student'}</div>
                       )}
-                      <div className={`community-bubble ${mine ? 'is-mine' : 'is-other'} ${message.image_url && !message.text ? 'is-image-only' : ''}`}>
-                        {message.image_url && (
-                          <img
-                            src={message.image_url}
-                            alt="Shared community image"
-                            onLoad={handleImageLoad}
-                            style={{ display: 'block', maxWidth: 'min(440px, 60vw)', maxHeight: '320px', objectFit: 'cover', borderRadius: '12px', marginBottom: message.text ? '.55rem' : 0 }}
-                          />
-                        )}
-                        {message.text && (
-                          <p style={{ margin: 0, lineHeight: 1.5, fontSize: '.92rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                            {message.text}
-                          </p>
-                        )}
+                      <div className="community-bubble-group">
+                        <div
+                          className={`community-bubble ${mine ? 'is-mine' : 'is-other'} ${message.image_url && !message.text ? 'is-image-only' : ''} ${message.reply_to ? 'has-reply' : ''}`}
+                        >
+                          {message.reply_to && (
+                            <button
+                              type="button"
+                              className={`community-reply-quote ${mine ? 'is-mine' : 'is-other'}`}
+                              onClick={() => jumpToMessage(message.reply_to.id)}
+                              title="Jump to original message"
+                            >
+                              <span className="community-reply-quote-author">
+                                {message.reply_to.name || 'Student'}
+                              </span>
+                              <span className="community-reply-quote-text">
+                                {message.reply_to.has_image && (
+                                  <ImageIcon size={11} style={{ flexShrink: 0 }} />
+                                )}
+                                <span>
+                                  {message.reply_to.text ||
+                                    (message.reply_to.has_image ? 'Photo' : 'Message')}
+                                </span>
+                              </span>
+                            </button>
+                          )}
+                          {message.image_url && (
+                            <img
+                              src={message.image_url}
+                              alt="Shared community image"
+                              onLoad={handleImageLoad}
+                              className={`community-msg-image ${message.text ? 'has-caption' : ''}`}
+                            />
+                          )}
+                          {message.text && (
+                            <p className="community-msg-text">
+                              {message.text}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="community-msg-actions" role="group" aria-label="Message actions">
+                          <button
+                            type="button"
+                            className="community-action-btn"
+                            onClick={() => startReply(message)}
+                            title="Reply"
+                            aria-label={`Reply to ${message.name || 'Student'}`}
+                          >
+                            <Reply size={14} />
+                          </button>
+                          {mine && (
+                            <button
+                              type="button"
+                              className="community-action-btn is-danger"
+                              onClick={() => openDeleteModal(message)}
+                              title="Delete message"
+                              aria-label="Delete message"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="community-time">
-                        {message.created_at ? new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+
+                      <div className="community-meta-row">
+                        <div className="community-time">
+                          {message.created_at ? new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                        </div>
+                        <div className="community-mobile-actions">
+                          <button
+                            type="button"
+                            className="community-mobile-action-btn"
+                            onClick={() => startReply(message)}
+                            aria-label={`Reply to ${message.name || 'Student'}`}
+                          >
+                            <Reply size={12} />
+                            <span>Reply</span>
+                          </button>
+                          {mine && (
+                            <button
+                              type="button"
+                              className="community-mobile-action-btn is-danger"
+                              onClick={() => openDeleteModal(message)}
+                              aria-label="Delete message"
+                            >
+                              <Trash2 size={12} />
+                              <span>Delete</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -565,6 +831,12 @@ export default function CommunityPage() {
               className={`community-scroll-fade-bottom ${showJumpButton ? 'is-visible' : ''}`}
               aria-hidden="true"
             />
+
+            {replyToast && (
+              <div className="community-toast" role="status" aria-live="polite">
+                {replyToast}
+              </div>
+            )}
 
             {showJumpButton && (
               <button
@@ -585,9 +857,73 @@ export default function CommunityPage() {
         </section>
       </div>
 
+      {deleteTarget && (
+        <div
+          className="community-modal-backdrop"
+          onClick={closeDeleteModal}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="community-delete-title"
+        >
+          <div className="community-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="community-modal-icon">
+              <Trash2 size={20} />
+            </div>
+            <h2 id="community-delete-title" className="community-modal-title">
+              Delete message?
+            </h2>
+            <p className="community-modal-desc">
+              This will permanently remove your message for everyone in the community.
+            </p>
+            <div className="community-modal-preview">
+              {deleteTarget.image_url && <ImageIcon size={13} style={{ flexShrink: 0 }} />}
+              <span>
+                {deleteTarget.text
+                  ? deleteTarget.text.slice(0, 120)
+                  : deleteTarget.image_url
+                  ? 'Shared image'
+                  : 'Message'}
+              </span>
+            </div>
+            {deleteError && <div className="community-modal-error">{deleteError}</div>}
+            <div className="community-modal-actions">
+              <button
+                type="button"
+                className="community-modal-btn is-cancel"
+                onClick={closeDeleteModal}
+                disabled={Boolean(deletingId)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="community-modal-btn is-delete"
+                onClick={confirmDelete}
+                disabled={Boolean(deletingId)}
+              >
+                {deletingId ? (
+                  <>
+                    <Loader2 size={15} className="community-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={15} />
+                    <span>Delete</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <style jsx>{`
         .community-main {
           flex: 0 0 auto;
+          height: calc(100dvh - 78px);
+          min-height: 540px;
+          padding: 1.25rem;
           background:
             radial-gradient(circle at 12% 18%, rgba(129, 140, 248, .22), transparent 24rem),
             radial-gradient(circle at 88% 82%, rgba(168, 85, 247, .16), transparent 22rem),
@@ -597,6 +933,7 @@ export default function CommunityPage() {
         .community-shell {
           max-width: 1050px;
           height: 100%;
+          min-width: 0;
           margin: 0 auto;
           display: grid;
           grid-template-columns: 240px minmax(0, 1fr);
@@ -623,9 +960,53 @@ export default function CommunityPage() {
           display: flex;
           align-items: center;
           justify-content: space-between;
+          gap: .75rem;
           padding: 0 1.25rem;
           border-bottom: 1px solid rgba(226, 232, 240, .85);
           border-radius: 0 21px 0 0;
+          min-width: 0;
+        }
+
+        .community-header-info {
+          display: flex;
+          align-items: center;
+          gap: .7rem;
+          min-width: 0;
+          flex: 1;
+        }
+
+        .community-header-title {
+          margin: 0;
+          font-size: 1.05rem;
+          color: #1e293b;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .community-header-sub {
+          margin: 0;
+          color: #64748b;
+          font-size: .76rem;
+          display: flex;
+          align-items: center;
+          gap: .35rem;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .community-header-avatar {
+          flex: 0 0 38px;
+          width: 38px;
+          height: 38px;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          background: #eef2ff;
+          color: #4f46e5;
+          font-weight: 800;
+          font-size: .78rem;
         }
 
         .community-live-dot {
@@ -657,6 +1038,70 @@ export default function CommunityPage() {
           display: flex;
           align-items: center;
           gap: .55rem;
+        }
+
+        .community-reply-bar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: .65rem;
+          margin-bottom: .55rem;
+          padding: .45rem .6rem .45rem .75rem;
+          border-radius: 12px;
+          border-left: 3.5px solid #6366f1;
+          background: linear-gradient(90deg, rgba(238, 242, 255, .96), rgba(248, 250, 252, .94));
+          box-shadow: 0 2px 10px rgba(79, 70, 229, .08);
+          animation: communityReplyBarIn .22s cubic-bezier(.22, 1, .36, 1) both;
+        }
+
+        .community-reply-bar-content {
+          min-width: 0;
+          flex: 1;
+        }
+
+        .community-reply-bar-title {
+          display: flex;
+          align-items: center;
+          gap: .32rem;
+          font-size: .74rem;
+          font-weight: 800;
+          color: #4f46e5;
+        }
+
+        .community-reply-bar-snippet {
+          display: flex;
+          align-items: center;
+          gap: .3rem;
+          margin-top: .12rem;
+          font-size: .78rem;
+          color: #475569;
+          overflow: hidden;
+        }
+
+        .community-reply-bar-snippet span {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .community-reply-cancel-btn {
+          flex: 0 0 28px;
+          width: 28px;
+          height: 28px;
+          border: 0;
+          border-radius: 8px;
+          display: grid;
+          place-items: center;
+          background: rgba(148, 163, 184, .16);
+          color: #475569;
+          cursor: pointer;
+          transition: background .18s ease, color .18s ease, transform .15s ease;
+        }
+
+        .community-reply-cancel-btn:hover {
+          background: rgba(239, 68, 68, .12);
+          color: #dc2626;
+          transform: scale(1.06);
         }
 
         .community-upload-btn {
@@ -743,6 +1188,7 @@ export default function CommunityPage() {
           color: #b91c1c;
           font-size: .78rem;
           font-weight: 700;
+          word-break: break-word;
         }
 
         .community-progress-track {
@@ -777,6 +1223,7 @@ export default function CommunityPage() {
           flex: 1;
           min-height: 0;
           overflow-y: auto;
+          overflow-x: hidden;
           padding: 1.25rem 1.25rem 1.65rem;
           overscroll-behavior: contain;
           scroll-padding: 1.25rem;
@@ -832,6 +1279,11 @@ export default function CommunityPage() {
           animation: communityMessageIn .42s cubic-bezier(.22, 1, .36, 1) both;
         }
 
+        .community-message-row.is-exiting {
+          animation: communityMessageOut .22s ease-in forwards;
+          pointer-events: none;
+        }
+
         .community-avatar {
           flex: 0 0 34px;
           height: 34px;
@@ -847,7 +1299,15 @@ export default function CommunityPage() {
         }
 
         .community-bubble-col {
-          max-width: min(74%, 520px);
+          min-width: 0;
+          max-width: min(76%, 560px);
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .community-message-row.is-mine .community-bubble-col {
+          align-items: flex-end;
         }
 
         .community-author {
@@ -855,15 +1315,61 @@ export default function CommunityPage() {
           color: #64748b;
           font-size: .72rem;
           font-weight: 700;
+          max-width: 100%;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .community-bubble-group {
+          display: flex;
+          align-items: center;
+          gap: .4rem;
+          max-width: 100%;
+          min-width: 0;
+        }
+
+        .community-message-row.is-mine .community-bubble-group {
+          flex-direction: row-reverse;
         }
 
         .community-bubble {
+          min-width: 0;
+          max-width: 100%;
           padding: .7rem .9rem;
+          overflow-wrap: anywhere;
           transition: box-shadow .35s ease, transform .25s ease;
+        }
+
+        .community-msg-image {
+          display: block;
+          width: auto;
+          height: auto;
+          max-width: min(440px, 100%);
+          max-height: 320px;
+          object-fit: cover;
+          border-radius: 12px;
+        }
+
+        .community-msg-image.has-caption {
+          margin-bottom: .55rem;
+        }
+
+        .community-msg-text {
+          margin: 0;
+          line-height: 1.5;
+          font-size: .92rem;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          word-break: break-word;
         }
 
         .community-bubble.is-image-only {
           padding: .35rem;
+        }
+
+        .community-bubble.is-image-only.has-reply {
+          padding: .5rem;
         }
 
         .community-bubble.is-mine {
@@ -881,18 +1387,331 @@ export default function CommunityPage() {
           box-shadow: 0 4px 14px rgba(15, 23, 42, .07);
         }
 
+        .community-reply-quote {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          width: 100%;
+          max-width: 100%;
+          overflow: hidden;
+          margin: 0 0 .5rem;
+          padding: .38rem .58rem;
+          border: 0;
+          border-radius: 9px;
+          text-align: left;
+          cursor: pointer;
+          transition: transform .15s ease, background .18s ease;
+        }
+
+        .community-reply-quote:hover {
+          transform: translateY(-1px);
+        }
+
+        .community-reply-quote.is-mine {
+          background: rgba(255, 255, 255, .17);
+          border-left: 3px solid rgba(255, 255, 255, .86);
+          color: #f8fafc;
+        }
+
+        .community-reply-quote.is-mine:hover {
+          background: rgba(255, 255, 255, .24);
+        }
+
+        .community-reply-quote.is-other {
+          background: #f1f5f9;
+          border-left: 3px solid #6366f1;
+          color: #334155;
+        }
+
+        .community-reply-quote.is-other:hover {
+          background: #e0e7ff;
+        }
+
+        .community-reply-quote-author {
+          font-size: .7rem;
+          font-weight: 800;
+          line-height: 1.25;
+          max-width: 100%;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .community-reply-quote.is-mine .community-reply-quote-author {
+          color: #e0e7ff;
+        }
+
+        .community-reply-quote.is-other .community-reply-quote-author {
+          color: #4f46e5;
+        }
+
+        .community-reply-quote-text {
+          display: inline-flex;
+          align-items: center;
+          gap: .28rem;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          margin-top: .12rem;
+          font-size: .74rem;
+          line-height: 1.3;
+          opacity: .9;
+        }
+
+        .community-reply-quote-text span {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .community-msg-actions {
+          display: flex;
+          align-items: center;
+          gap: .25rem;
+          flex-shrink: 0;
+          opacity: 0;
+          transform: translateY(2px);
+          transition: opacity .18s ease, transform .18s ease;
+          pointer-events: none;
+        }
+
+        .community-message-row:hover .community-msg-actions,
+        .community-message-row:focus-within .community-msg-actions,
+        .community-message-row.is-action-active .community-msg-actions {
+          opacity: 1;
+          transform: translateY(0);
+          pointer-events: auto;
+        }
+
+        .community-action-btn {
+          width: 28px;
+          height: 28px;
+          border: 1px solid rgba(226, 232, 240, .95);
+          border-radius: 999px;
+          display: grid;
+          place-items: center;
+          background: rgba(255, 255, 255, .94);
+          color: #475569;
+          cursor: pointer;
+          box-shadow: 0 2px 8px rgba(15, 23, 42, .08);
+          transition: background .16s ease, color .16s ease, border-color .16s ease, transform .14s ease;
+        }
+
+        .community-action-btn:hover {
+          background: #eef2ff;
+          border-color: #c7d2fe;
+          color: #4f46e5;
+          transform: scale(1.08);
+        }
+
+        .community-action-btn.is-danger:hover {
+          background: #fef2f2;
+          border-color: #fecaca;
+          color: #dc2626;
+        }
+
         .community-message-row.is-highlighted .community-bubble {
           animation: communityBubbleGlow 1.6s ease-out;
         }
 
-        .community-time {
-          margin: .25rem .25rem 0;
-          color: #94a3b8;
-          font-size: .68rem;
+        .community-meta-row {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: .4rem .5rem;
+          margin: .28rem .2rem 0;
+          max-width: 100%;
         }
 
-        .community-message-row.is-mine .community-time {
-          text-align: right;
+        .community-message-row.is-mine .community-meta-row {
+          flex-direction: row-reverse;
+          justify-content: flex-start;
+        }
+
+        .community-time {
+          color: #94a3b8;
+          font-size: .68rem;
+          white-space: nowrap;
+        }
+
+        .community-mobile-actions {
+          display: none;
+          align-items: center;
+          gap: .35rem;
+        }
+
+        .community-mobile-action-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: .28rem;
+          min-height: 28px;
+          padding: .22rem .58rem;
+          border: 1px solid rgba(203, 213, 225, .9);
+          border-radius: 999px;
+          background: rgba(255, 255, 255, .92);
+          color: #475569;
+          font-size: .71rem;
+          font-weight: 700;
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+          transition: transform .12s ease, background .15s ease;
+        }
+
+        .community-mobile-action-btn:active {
+          transform: scale(.95);
+          background: #eef2ff;
+        }
+
+        .community-mobile-action-btn.is-danger {
+          color: #dc2626;
+          border-color: rgba(254, 202, 202, .95);
+          background: rgba(254, 242, 242, .92);
+        }
+
+        .community-mobile-action-btn.is-danger:active {
+          background: #fee2e2;
+        }
+
+        .community-toast {
+          position: absolute;
+          left: 50%;
+          top: 12px;
+          transform: translateX(-50%);
+          z-index: 16;
+          max-width: calc(100% - 24px);
+          padding: .45rem .9rem;
+          border-radius: 999px;
+          background: rgba(15, 23, 42, .88);
+          color: #ffffff;
+          font-size: .76rem;
+          font-weight: 600;
+          text-align: center;
+          box-shadow: 0 8px 22px rgba(15, 23, 42, .22);
+          pointer-events: none;
+          animation: communityToastIn .22s ease both;
+        }
+
+        .community-modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          display: grid;
+          place-items: center;
+          padding: 1rem;
+          background: rgba(15, 23, 42, .42);
+          backdrop-filter: blur(6px);
+          -webkit-backdrop-filter: blur(6px);
+          animation: communityBackdropIn .18s ease both;
+        }
+
+        .community-modal-card {
+          width: min(100%, 380px);
+          padding: 1.35rem;
+          border-radius: 20px;
+          background: rgba(255, 255, 255, .96);
+          border: 1px solid rgba(226, 232, 240, .9);
+          box-shadow: 0 24px 60px rgba(15, 23, 42, .24);
+          animation: communityModalPop .22s cubic-bezier(.22, 1, .36, 1) both;
+        }
+
+        .community-modal-icon {
+          width: 44px;
+          height: 44px;
+          border-radius: 14px;
+          display: grid;
+          place-items: center;
+          background: #fee2e2;
+          color: #dc2626;
+          margin-bottom: .85rem;
+        }
+
+        .community-modal-title {
+          margin: 0;
+          font-size: 1.08rem;
+          color: #0f172a;
+        }
+
+        .community-modal-desc {
+          margin: .35rem 0 .85rem;
+          font-size: .84rem;
+          line-height: 1.48;
+          color: #64748b;
+        }
+
+        .community-modal-preview {
+          display: flex;
+          align-items: center;
+          gap: .4rem;
+          padding: .6rem .75rem;
+          border-radius: 12px;
+          border-left: 3px solid #94a3b8;
+          background: #f1f5f9;
+          color: #334155;
+          font-size: .82rem;
+          line-height: 1.4;
+          margin-bottom: .9rem;
+          word-break: break-word;
+        }
+
+        .community-modal-error {
+          margin-bottom: .8rem;
+          padding: .5rem .7rem;
+          border-radius: 10px;
+          background: #fef2f2;
+          border: 1px solid #fecaca;
+          color: #b91c1c;
+          font-size: .78rem;
+          font-weight: 700;
+          word-break: break-word;
+        }
+
+        .community-modal-actions {
+          display: flex;
+          justify-content: flex-end;
+          gap: .55rem;
+        }
+
+        .community-modal-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: .38rem;
+          height: 38px;
+          padding: 0 1rem;
+          border-radius: 11px;
+          font-size: .84rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: transform .14s ease, background .16s ease, box-shadow .16s ease;
+        }
+
+        .community-modal-btn:disabled {
+          opacity: .65;
+          cursor: not-allowed;
+        }
+
+        .community-modal-btn.is-cancel {
+          border: 1px solid #cbd5e1;
+          background: #ffffff;
+          color: #334155;
+        }
+
+        .community-modal-btn.is-cancel:hover:not(:disabled) {
+          background: #f8fafc;
+        }
+
+        .community-modal-btn.is-delete {
+          border: 0;
+          background: linear-gradient(135deg, #ef4444, #dc2626);
+          color: #ffffff;
+          box-shadow: 0 6px 16px rgba(220, 38, 38, .28);
+        }
+
+        .community-modal-btn.is-delete:hover:not(:disabled) {
+          transform: translateY(-1px);
+          box-shadow: 0 8px 20px rgba(220, 38, 38, .36);
         }
 
         .community-jump-btn {
@@ -937,6 +1756,55 @@ export default function CommunityPage() {
           from {
             opacity: 0;
             transform: translateY(14px) scale(.97);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+
+        @keyframes communityMessageOut {
+          from {
+            opacity: 1;
+            transform: scale(1);
+          }
+          to {
+            opacity: 0;
+            transform: scale(.92) translateY(-6px);
+          }
+        }
+
+        @keyframes communityReplyBarIn {
+          from {
+            opacity: 0;
+            transform: translateY(-6px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes communityToastIn {
+          from {
+            opacity: 0;
+            transform: translateX(-50%) translateY(-8px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+          }
+        }
+
+        @keyframes communityBackdropIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+
+        @keyframes communityModalPop {
+          from {
+            opacity: 0;
+            transform: translateY(10px) scale(.95);
           }
           to {
             opacity: 1;
@@ -990,14 +1858,47 @@ export default function CommunityPage() {
 
         @media (prefers-reduced-motion: reduce) {
           .community-message-row.is-entering,
+          .community-message-row.is-exiting,
           .community-message-row.is-highlighted .community-bubble,
+          .community-reply-bar,
+          .community-toast,
+          .community-modal-backdrop,
+          .community-modal-card,
           .community-jump-btn,
           .community-jump-btn.has-unread {
             animation: none;
           }
         }
 
-        @media (max-width: 760px) {
+        @media (hover: none) {
+          .community-msg-actions {
+            display: none;
+          }
+
+          .community-mobile-actions {
+            display: flex;
+          }
+        }
+
+        @media (max-width: 960px) {
+          .community-main {
+            padding: .85rem;
+          }
+
+          .community-shell {
+            grid-template-columns: 205px minmax(0, 1fr);
+          }
+
+          .community-sidebar {
+            padding: 1rem;
+          }
+
+          .community-bubble-col {
+            max-width: min(82%, 520px);
+          }
+        }
+
+        @media (max-width: 760px), (max-height: 520px) {
           .community-main {
             position: fixed;
             top: var(--community-top-offset, 72px);
@@ -1031,13 +1932,28 @@ export default function CommunityPage() {
             max-height: 100%;
             min-height: 0;
             overflow: hidden;
-            grid-template-rows: 54px auto minmax(0, 1fr);
+            grid-template-rows: 52px auto minmax(0, 1fr);
             border-radius: 0 !important;
           }
 
           .community-header {
-            padding: 0 .9rem;
+            padding: 0 max(.85rem, env(safe-area-inset-right)) 0 max(.85rem, env(safe-area-inset-left));
             border-radius: 0 !important;
+          }
+
+          .community-header-title {
+            font-size: .98rem;
+          }
+
+          .community-header-sub {
+            font-size: .72rem;
+          }
+
+          .community-header-avatar {
+            flex: 0 0 34px;
+            width: 34px;
+            height: 34px;
+            font-size: .72rem;
           }
 
           .community-messages-wrap {
@@ -1050,18 +1966,200 @@ export default function CommunityPage() {
             position: sticky;
             top: 0;
             z-index: 25;
-            padding: .6rem .75rem .55rem;
+            padding: .55rem max(.7rem, env(safe-area-inset-right)) .5rem max(.7rem, env(safe-area-inset-left));
           }
 
           .community-messages {
-            padding: .9rem .85rem 1.4rem;
+            padding: .85rem max(.75rem, env(safe-area-inset-right)) max(1.35rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
             background-size: 22px 22px, 22px 22px, 100% 100%;
             -webkit-overflow-scrolling: touch;
             touch-action: pan-y;
           }
 
           .community-bubble-col {
-            max-width: 82%;
+            max-width: 86%;
+          }
+
+          .community-msg-image {
+            max-height: 240px;
+          }
+
+          .community-msg-actions {
+            display: none;
+          }
+
+          .community-mobile-actions {
+            display: flex;
+          }
+
+          .community-jump-btn {
+            bottom: max(12px, env(safe-area-inset-bottom));
+            padding: .46rem .85rem;
+            font-size: .76rem;
+            white-space: nowrap;
+            max-width: calc(100% - 24px);
+          }
+        }
+
+        @media (max-width: 480px) {
+          .community-chat-panel {
+            grid-template-rows: 48px auto minmax(0, 1fr);
+          }
+
+          .community-header {
+            padding: 0 max(.7rem, env(safe-area-inset-right)) 0 max(.7rem, env(safe-area-inset-left));
+          }
+
+          .community-header-title {
+            font-size: .94rem;
+          }
+
+          .community-header-avatar {
+            flex: 0 0 32px;
+            width: 32px;
+            height: 32px;
+            font-size: .7rem;
+          }
+
+          .community-composer {
+            padding: .5rem max(.6rem, env(safe-area-inset-right)) .48rem max(.6rem, env(safe-area-inset-left));
+          }
+
+          .community-input-row {
+            gap: .42rem;
+          }
+
+          .community-upload-btn,
+          .community-send-btn {
+            flex: 0 0 40px;
+            height: 40px;
+            border-radius: 11px;
+          }
+
+          .community-text-input {
+            height: 40px;
+            border-radius: 11px;
+            padding: 0 .78rem;
+            font-size: 16px;
+          }
+
+          .community-reply-bar {
+            padding: .38rem .48rem .38rem .65rem;
+            margin-bottom: .45rem;
+            gap: .45rem;
+          }
+
+          .community-reply-bar-title {
+            font-size: .71rem;
+          }
+
+          .community-reply-bar-snippet {
+            font-size: .74rem;
+          }
+
+          .community-preview-bar {
+            margin-top: .45rem;
+            padding: .4rem .55rem;
+            gap: .5rem;
+          }
+
+          .community-messages {
+            padding: .7rem max(.55rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom)) max(.55rem, env(safe-area-inset-left));
+          }
+
+          .community-message-row {
+            margin-bottom: .82rem;
+          }
+
+          .community-avatar {
+            flex: 0 0 28px;
+            height: 28px;
+            margin-right: .4rem;
+            font-size: .62rem;
+          }
+
+          .community-bubble-col {
+            max-width: 88%;
+          }
+
+          .community-bubble {
+            padding: .56rem .74rem;
+          }
+
+          .community-bubble.is-mine {
+            border-radius: 14px 14px 4px 14px;
+          }
+
+          .community-bubble.is-other {
+            border-radius: 14px 14px 14px 4px;
+          }
+
+          .community-msg-text {
+            font-size: .88rem;
+            line-height: 1.45;
+          }
+
+          .community-msg-image {
+            max-height: 210px;
+            border-radius: 10px;
+          }
+
+          .community-reply-quote {
+            margin-bottom: .4rem;
+            padding: .32rem .5rem;
+          }
+
+          .community-modal-backdrop {
+            align-items: end;
+            padding: .65rem .65rem max(.65rem, env(safe-area-inset-bottom));
+          }
+
+          .community-modal-card {
+            width: 100%;
+            max-width: 440px;
+            border-radius: 20px;
+            padding: 1.15rem;
+          }
+
+          .community-modal-actions {
+            flex-direction: row;
+            gap: .55rem;
+          }
+
+          .community-modal-btn {
+            flex: 1;
+            height: 44px;
+          }
+        }
+
+        @media (max-width: 360px) {
+          .community-avatar {
+            display: none;
+          }
+
+          .community-bubble-col {
+            max-width: 93%;
+          }
+
+          .community-author {
+            margin-left: .15rem;
+            font-size: .69rem;
+          }
+
+          .community-upload-btn,
+          .community-send-btn {
+            flex: 0 0 38px;
+            height: 38px;
+          }
+
+          .community-text-input {
+            height: 38px;
+            padding: 0 .68rem;
+          }
+
+          .community-mobile-action-btn {
+            padding: .2rem .48rem;
+            font-size: .68rem;
           }
         }
       `}</style>
