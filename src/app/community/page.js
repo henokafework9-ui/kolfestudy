@@ -1,17 +1,24 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
   Image as ImageIcon,
   ImagePlus,
   Loader2,
+  Maximize2,
   Reply,
+  RotateCw,
   Send,
   Trash2,
   Users,
   Wifi,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 
 export default function CommunityPage() {
@@ -34,6 +41,13 @@ export default function CommunityPage() {
   const [deleteError, setDeleteError] = useState('');
   const [exitingIds, setExitingIds] = useState(() => new Set());
   const [replyToast, setReplyToast] = useState('');
+  const [lightboxId, setLightboxId] = useState(null);
+  const [viewerZoom, setViewerZoom] = useState(1);
+  const [viewerRotation, setViewerRotation] = useState(0);
+  const [viewerOffset, setViewerOffset] = useState({ x: 0, y: 0 });
+  const [viewerDragY, setViewerDragY] = useState(0);
+  const [viewerIsDragging, setViewerIsDragging] = useState(false);
+  const [viewerDownloading, setViewerDownloading] = useState(false);
 
   const mainRef = useRef(null);
   const messagesRef = useRef(null);
@@ -41,6 +55,10 @@ export default function CommunityPage() {
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const messageNodesRef = useRef(new Map());
+  const viewerPointerRef = useRef(null);
+  const viewerMovedRef = useRef(false);
+  const viewerLastTapRef = useRef(0);
+  const lightboxStageRef = useRef(null);
   const scrollAnimRef = useRef(0);
   const pendingScrollRef = useRef(0);
   const highlightTimerRef = useRef(null);
@@ -481,9 +499,248 @@ export default function CommunityPage() {
     }
   }, [deleteTarget, deletingId, identity.email, replyingTo]);
 
+  const imageMessages = useMemo(
+    () => messages.filter((m) => Boolean(m.image_url)),
+    [messages],
+  );
+
+  const activeImageIndex = useMemo(() => {
+    if (!lightboxId) return -1;
+    return imageMessages.findIndex((m) => String(m.id) === lightboxId);
+  }, [imageMessages, lightboxId]);
+
+  const activeImageMessage = activeImageIndex >= 0 ? imageMessages[activeImageIndex] : null;
+
+  const resetViewerTransform = useCallback(() => {
+    setViewerZoom(1);
+    setViewerRotation(0);
+    setViewerOffset({ x: 0, y: 0 });
+    setViewerDragY(0);
+    setViewerIsDragging(false);
+    viewerPointerRef.current = null;
+  }, []);
+
+  const openLightbox = useCallback((message) => {
+    if (!message?.image_url) return;
+    resetViewerTransform();
+    setLightboxId(String(message.id));
+  }, [resetViewerTransform]);
+
+  const closeLightbox = useCallback(() => {
+    setLightboxId(null);
+    resetViewerTransform();
+  }, [resetViewerTransform]);
+
+  const goToPrevImage = useCallback(() => {
+    if (imageMessages.length <= 1 || activeImageIndex < 0) return;
+    const prevIdx = (activeImageIndex - 1 + imageMessages.length) % imageMessages.length;
+    resetViewerTransform();
+    setLightboxId(String(imageMessages[prevIdx].id));
+  }, [activeImageIndex, imageMessages, resetViewerTransform]);
+
+  const goToNextImage = useCallback(() => {
+    if (imageMessages.length <= 1 || activeImageIndex < 0) return;
+    const nextIdx = (activeImageIndex + 1) % imageMessages.length;
+    resetViewerTransform();
+    setLightboxId(String(imageMessages[nextIdx].id));
+  }, [activeImageIndex, imageMessages, resetViewerTransform]);
+
+  const applyViewerZoom = useCallback((nextZoom) => {
+    const clamped = Math.min(4, Math.max(1, Number(nextZoom.toFixed(2))));
+    setViewerZoom(clamped);
+    if (clamped <= 1) {
+      setViewerOffset({ x: 0, y: 0 });
+    }
+  }, []);
+
+  const toggleViewerZoom = useCallback(() => {
+    if (viewerZoom > 1.05) {
+      setViewerZoom(1);
+      setViewerOffset({ x: 0, y: 0 });
+    } else {
+      setViewerZoom(2);
+    }
+  }, [viewerZoom]);
+
+  const rotateViewerImage = useCallback(() => {
+    setViewerRotation((prev) => (prev + 90) % 360);
+  }, []);
+
+  const downloadViewerImage = useCallback(async () => {
+    const url = activeImageMessage?.image_url;
+    if (!url || viewerDownloading) return;
+
+    setViewerDownloading(true);
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Download failed');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const rawName = url.split('?')[0].split('/').pop() || 'community-image.jpg';
+      const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_');
+
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = safeName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+    } catch {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } finally {
+      setViewerDownloading(false);
+    }
+  }, [activeImageMessage, viewerDownloading]);
+
   useEffect(() => {
-    if (!deleteTarget && !replyingTo) return;
+    const stage = lightboxStageRef.current;
+    if (!activeImageMessage || !stage) return;
+    const onWheel = (event) => {
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? 0.3 : -0.3;
+      setViewerZoom((prev) => {
+        const next = Math.min(4, Math.max(1, Number((prev + delta).toFixed(2))));
+        if (next <= 1) setViewerOffset({ x: 0, y: 0 });
+        return next;
+      });
+    };
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    return () => stage.removeEventListener('wheel', onWheel);
+  }, [activeImageMessage]);
+
+  const handleViewerPointerDown = useCallback((event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    viewerMovedRef.current = false;
+    viewerPointerRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: viewerOffset.x,
+      originY: viewerOffset.y,
+    };
+    setViewerIsDragging(true);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {}
+  }, [viewerOffset.x, viewerOffset.y]);
+
+  const handleViewerPointerMove = useCallback((event) => {
+    const start = viewerPointerRef.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+
+    const dx = event.clientX - start.startX;
+    const dy = event.clientY - start.startY;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+      viewerMovedRef.current = true;
+    }
+
+    if (viewerZoom > 1.01) {
+      const maxPan = 280 * viewerZoom;
+      setViewerOffset({
+        x: Math.max(-maxPan, Math.min(maxPan, start.originX + dx)),
+        y: Math.max(-maxPan, Math.min(maxPan, start.originY + dy)),
+      });
+    } else if (dy > 0 && Math.abs(dy) > Math.abs(dx)) {
+      setViewerDragY(Math.min(220, dy));
+    }
+  }, [viewerZoom]);
+
+  const handleViewerPointerUp = useCallback((event) => {
+    const start = viewerPointerRef.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+
+    const dx = event.clientX - start.startX;
+    const dy = event.clientY - start.startY;
+    viewerPointerRef.current = null;
+    setViewerIsDragging(false);
+
+    if (viewerZoom <= 1.01) {
+      if (dy > 110 && Math.abs(dy) > Math.abs(dx)) {
+        closeLightbox();
+        return;
+      }
+      setViewerDragY(0);
+
+      if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.25 && imageMessages.length > 1) {
+        if (dx < 0) goToNextImage();
+        else goToPrevImage();
+        return;
+      }
+    }
+
+    if (!viewerMovedRef.current && event.pointerType === 'touch') {
+      const now = Date.now();
+      if (now - viewerLastTapRef.current < 290) {
+        toggleViewerZoom();
+        viewerLastTapRef.current = 0;
+      } else {
+        viewerLastTapRef.current = now;
+      }
+    }
+  }, [closeLightbox, goToNextImage, goToPrevImage, imageMessages.length, toggleViewerZoom, viewerZoom]);
+
+  const replyFromLightbox = useCallback(() => {
+    if (!activeImageMessage) return;
+    const msg = activeImageMessage;
+    closeLightbox();
+    setTimeout(() => startReply(msg), 60);
+  }, [activeImageMessage, closeLightbox, startReply]);
+
+  const formatViewerTime = useCallback((iso) => {
+    if (!iso) return '';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const now = new Date();
+    const sameDay = date.toDateString() === now.toDateString();
+    if (sameDay) return `Today, ${timeStr}`;
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (date.toDateString() === yesterday.toDateString()) return `Yesterday, ${timeStr}`;
+    const dayStr = date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return `${dayStr}, ${timeStr}`;
+  }, []);
+
+  // Close viewer if the currently displayed image message was deleted
+  useEffect(() => {
+    if (lightboxId && !activeImageMessage) {
+      closeLightbox();
+    }
+  }, [lightboxId, activeImageMessage, closeLightbox]);
+
+  // Lock background scroll while lightbox is open
+  useEffect(() => {
+    if (!activeImageMessage) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [activeImageMessage]);
+
+  useEffect(() => {
+    if (!activeImageMessage && !deleteTarget && !replyingTo) return;
     const onKeyDown = (event) => {
+      if (activeImageMessage) {
+        if (event.key === 'Escape') {
+          closeLightbox();
+        } else if (event.key === 'ArrowLeft') {
+          goToPrevImage();
+        } else if (event.key === 'ArrowRight') {
+          goToNextImage();
+        } else if (event.key === '+' || event.key === '=') {
+          applyViewerZoom(viewerZoom + 0.5);
+        } else if (event.key === '-') {
+          applyViewerZoom(viewerZoom - 0.5);
+        } else if (event.key === '0') {
+          resetViewerTransform();
+        } else if (event.key === 'r' || event.key === 'R') {
+          rotateViewerImage();
+        }
+        return;
+      }
+
       if (event.key !== 'Escape') return;
       if (deleteTarget) {
         closeDeleteModal();
@@ -493,7 +750,20 @@ export default function CommunityPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteTarget, replyingTo, closeDeleteModal, cancelReply]);
+  }, [
+    activeImageMessage,
+    applyViewerZoom,
+    cancelReply,
+    closeDeleteModal,
+    closeLightbox,
+    deleteTarget,
+    goToNextImage,
+    goToPrevImage,
+    replyingTo,
+    resetViewerTransform,
+    rotateViewerImage,
+    viewerZoom,
+  ]);
 
   const sendMessage = async (event) => {
     event.preventDefault();
@@ -754,12 +1024,22 @@ export default function CommunityPage() {
                             </button>
                           )}
                           {message.image_url && (
-                            <img
-                              src={message.image_url}
-                              alt="Shared community image"
-                              onLoad={handleImageLoad}
-                              className={`community-msg-image ${message.text ? 'has-caption' : ''}`}
-                            />
+                            <button
+                              type="button"
+                              className={`community-msg-image-btn ${message.text ? 'has-caption' : ''}`}
+                              onClick={() => openLightbox(message)}
+                              aria-label={`View image from ${message.name || 'Student'} fullscreen`}
+                            >
+                              <img
+                                src={message.image_url}
+                                alt={`Image shared by ${message.name || 'Student'}`}
+                                onLoad={handleImageLoad}
+                                className="community-msg-image"
+                              />
+                              <span className="community-msg-image-badge" aria-hidden="true">
+                                <Maximize2 size={14} />
+                              </span>
+                            </button>
                           )}
                           {message.text && (
                             <p className="community-msg-text">
@@ -915,6 +1195,177 @@ export default function CommunityPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {activeImageMessage && (
+        <div
+          className="community-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Image viewer: ${activeImageMessage.name || 'Student'}`}
+          style={{
+            backgroundColor: `rgba(8, 12, 24, ${Math.max(0.52, 0.94 - viewerDragY / 420)})`,
+          }}
+        >
+          <header className="community-lightbox-top">
+            <div className="community-lightbox-sender">
+              <div className="community-lightbox-avatar">
+                {getInitials(activeImageMessage.name)}
+              </div>
+              <div className="community-lightbox-meta">
+                <strong className="community-lightbox-name">
+                  {activeImageMessage.name || 'Student'}
+                </strong>
+                <span className="community-lightbox-time">
+                  {formatViewerTime(activeImageMessage.created_at)}
+                </span>
+              </div>
+            </div>
+
+            {imageMessages.length > 1 && (
+              <div className="community-lightbox-counter">
+                {activeImageIndex + 1} / {imageMessages.length}
+              </div>
+            )}
+
+            <div className="community-lightbox-controls">
+              <button
+                type="button"
+                className="community-lightbox-btn is-desktop-zoom"
+                onClick={() => applyViewerZoom(viewerZoom - 0.5)}
+                disabled={viewerZoom <= 1}
+                title="Zoom out (-)"
+                aria-label="Zoom out"
+              >
+                <ZoomOut size={18} />
+              </button>
+              <button
+                type="button"
+                className={`community-lightbox-zoom-pill ${viewerZoom > 1 ? 'is-zoomed' : ''}`}
+                onClick={resetViewerTransform}
+                title="Reset zoom (0)"
+                aria-label="Reset zoom"
+              >
+                {Math.round(viewerZoom * 100)}%
+              </button>
+              <button
+                type="button"
+                className="community-lightbox-btn is-desktop-zoom"
+                onClick={() => applyViewerZoom(viewerZoom + 0.5)}
+                disabled={viewerZoom >= 4}
+                title="Zoom in (+)"
+                aria-label="Zoom in"
+              >
+                <ZoomIn size={18} />
+              </button>
+              <button
+                type="button"
+                className="community-lightbox-btn"
+                onClick={rotateViewerImage}
+                title="Rotate (R)"
+                aria-label="Rotate image"
+              >
+                <RotateCw size={18} />
+              </button>
+              <button
+                type="button"
+                className="community-lightbox-btn"
+                onClick={downloadViewerImage}
+                disabled={viewerDownloading}
+                title="Download image"
+                aria-label="Download image"
+              >
+                {viewerDownloading ? (
+                  <Loader2 size={18} className="community-spin" />
+                ) : (
+                  <Download size={18} />
+                )}
+              </button>
+              <button
+                type="button"
+                className="community-lightbox-btn is-close"
+                onClick={closeLightbox}
+                title="Close (Esc)"
+                aria-label="Close image viewer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </header>
+
+          <div
+            ref={lightboxStageRef}
+            className={`community-lightbox-stage ${viewerZoom > 1.01 ? 'is-zoomed' : ''} ${viewerIsDragging ? 'is-dragging' : ''}`}
+            onClick={(event) => {
+              if (event.target === event.currentTarget && !viewerMovedRef.current) {
+                closeLightbox();
+              }
+            }}
+          >
+            {imageMessages.length > 1 && (
+              <button
+                type="button"
+                className="community-lightbox-nav is-prev"
+                onClick={goToPrevImage}
+                title="Previous image (←)"
+                aria-label="Previous image"
+              >
+                <ChevronLeft size={26} />
+              </button>
+            )}
+
+            <img
+              key={String(activeImageMessage.id)}
+              src={activeImageMessage.image_url}
+              alt={activeImageMessage.text || `Image from ${activeImageMessage.name || 'Student'}`}
+              className={`community-lightbox-img ${viewerIsDragging ? 'is-dragging' : ''}`}
+              draggable={false}
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+                toggleViewerZoom();
+              }}
+              onPointerDown={handleViewerPointerDown}
+              onPointerMove={handleViewerPointerMove}
+              onPointerUp={handleViewerPointerUp}
+              onPointerCancel={handleViewerPointerUp}
+              style={{
+                transform: `translate3d(${viewerOffset.x}px, ${viewerOffset.y + viewerDragY}px, 0) scale(${viewerZoom}) rotate(${viewerRotation}deg)`,
+              }}
+            />
+
+            {imageMessages.length > 1 && (
+              <button
+                type="button"
+                className="community-lightbox-nav is-next"
+                onClick={goToNextImage}
+                title="Next image (→)"
+                aria-label="Next image"
+              >
+                <ChevronRight size={26} />
+              </button>
+            )}
+          </div>
+
+          <footer className="community-lightbox-bottom">
+            {activeImageMessage.text ? (
+              <div className="community-lightbox-caption">
+                {activeImageMessage.text}
+              </div>
+            ) : (
+              <div className="community-lightbox-hint">
+                Double-tap to zoom{imageMessages.length > 1 ? ' · Swipe to switch' : ''} · Swipe down to close
+              </div>
+            )}
+            <button
+              type="button"
+              className="community-lightbox-reply-btn"
+              onClick={replyFromLightbox}
+            >
+              <Reply size={15} />
+              <span>Reply</span>
+            </button>
+          </footer>
         </div>
       )}
 
@@ -1341,6 +1792,24 @@ export default function CommunityPage() {
           transition: box-shadow .35s ease, transform .25s ease;
         }
 
+        .community-msg-image-btn {
+          position: relative;
+          display: block;
+          padding: 0;
+          border: 0;
+          border-radius: 12px;
+          background: transparent;
+          cursor: zoom-in;
+          max-width: 100%;
+          overflow: hidden;
+          line-height: 0;
+          -webkit-tap-highlight-color: transparent;
+        }
+
+        .community-msg-image-btn.has-caption {
+          margin-bottom: .55rem;
+        }
+
         .community-msg-image {
           display: block;
           width: auto;
@@ -1349,10 +1818,43 @@ export default function CommunityPage() {
           max-height: 320px;
           object-fit: cover;
           border-radius: 12px;
+          transition: transform .24s cubic-bezier(.22, 1, .36, 1), filter .2s ease;
         }
 
-        .community-msg-image.has-caption {
-          margin-bottom: .55rem;
+        .community-msg-image-btn:hover .community-msg-image,
+        .community-msg-image-btn:focus-visible .community-msg-image {
+          transform: scale(1.025);
+          filter: brightness(.94);
+        }
+
+        .community-msg-image-btn:focus-visible {
+          outline: 2px solid #818cf8;
+          outline-offset: 2px;
+        }
+
+        .community-msg-image-badge {
+          position: absolute;
+          right: 8px;
+          bottom: 8px;
+          width: 30px;
+          height: 30px;
+          border-radius: 999px;
+          display: grid;
+          place-items: center;
+          background: rgba(15, 23, 42, .62);
+          color: #ffffff;
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          opacity: 0;
+          transform: scale(.86);
+          transition: opacity .2s ease, transform .2s ease;
+          pointer-events: none;
+        }
+
+        .community-msg-image-btn:hover .community-msg-image-badge,
+        .community-msg-image-btn:focus-visible .community-msg-image-badge {
+          opacity: 1;
+          transform: scale(1);
         }
 
         .community-msg-text {
@@ -2160,6 +2662,392 @@ export default function CommunityPage() {
           .community-mobile-action-btn {
             padding: .2rem .48rem;
             font-size: .68rem;
+          }
+        }
+
+        /* Telegram-style Fullscreen Image Viewer */
+        .community-lightbox {
+          position: fixed;
+          inset: 0;
+          z-index: 2000;
+          display: grid;
+          grid-template-rows: auto minmax(0, 1fr) auto;
+          background: rgba(8, 12, 24, .94);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          color: #f8fafc;
+          animation: communityLightboxFade .2s ease both;
+          user-select: none;
+        }
+
+        .community-lightbox-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: .75rem;
+          padding: max(.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) .75rem max(1rem, env(safe-area-inset-left));
+          background: linear-gradient(180deg, rgba(8, 12, 24, .82), rgba(8, 12, 24, 0));
+          z-index: 5;
+          min-width: 0;
+        }
+
+        .community-lightbox-sender {
+          display: flex;
+          align-items: center;
+          gap: .65rem;
+          min-width: 0;
+          flex: 1;
+        }
+
+        .community-lightbox-avatar {
+          flex: 0 0 38px;
+          width: 38px;
+          height: 38px;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          background: linear-gradient(135deg, #6366f1, #8b5cf6);
+          color: #ffffff;
+          font-size: .78rem;
+          font-weight: 800;
+          box-shadow: 0 4px 12px rgba(99, 102, 241, .35);
+        }
+
+        .community-lightbox-meta {
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+        }
+
+        .community-lightbox-name {
+          font-size: .92rem;
+          font-weight: 700;
+          color: #ffffff;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .community-lightbox-time {
+          font-size: .73rem;
+          color: rgba(226, 232, 240, .72);
+          white-space: nowrap;
+        }
+
+        .community-lightbox-counter {
+          padding: .28rem .68rem;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, .1);
+          color: #e2e8f0;
+          font-size: .76rem;
+          font-weight: 700;
+          letter-spacing: .02em;
+          white-space: nowrap;
+        }
+
+        .community-lightbox-controls {
+          display: flex;
+          align-items: center;
+          gap: .3rem;
+          flex-shrink: 0;
+        }
+
+        .community-lightbox-btn {
+          width: 38px;
+          height: 38px;
+          border: 0;
+          border-radius: 999px;
+          display: grid;
+          place-items: center;
+          background: rgba(255, 255, 255, .08);
+          color: #f1f5f9;
+          cursor: pointer;
+          transition: background .16s ease, transform .14s ease, opacity .16s ease;
+          -webkit-tap-highlight-color: transparent;
+        }
+
+        .community-lightbox-btn:hover:not(:disabled) {
+          background: rgba(255, 255, 255, .2);
+          transform: scale(1.06);
+        }
+
+        .community-lightbox-btn:disabled {
+          opacity: .35;
+          cursor: not-allowed;
+        }
+
+        .community-lightbox-btn.is-close {
+          background: rgba(255, 255, 255, .14);
+          margin-left: .2rem;
+        }
+
+        .community-lightbox-btn.is-close:hover {
+          background: rgba(239, 68, 68, .75);
+        }
+
+        .community-lightbox-zoom-pill {
+          min-width: 52px;
+          height: 32px;
+          padding: 0 .5rem;
+          border: 1px solid rgba(255, 255, 255, .16);
+          border-radius: 999px;
+          background: rgba(255, 255, 255, .07);
+          color: #e2e8f0;
+          font-size: .74rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background .16s ease, border-color .16s ease;
+        }
+
+        .community-lightbox-zoom-pill.is-zoomed,
+        .community-lightbox-zoom-pill:hover {
+          background: rgba(99, 102, 241, .45);
+          border-color: rgba(165, 180, 252, .65);
+          color: #ffffff;
+        }
+
+        .community-lightbox-stage {
+          position: relative;
+          min-height: 0;
+          display: grid;
+          place-items: center;
+          overflow: hidden;
+          padding: .5rem 4rem;
+          cursor: zoom-out;
+        }
+
+        .community-lightbox-stage.is-zoomed {
+          cursor: grab;
+        }
+
+        .community-lightbox-stage.is-dragging {
+          cursor: grabbing;
+        }
+
+        .community-lightbox-img {
+          max-width: 100%;
+          max-height: 100%;
+          width: auto;
+          height: auto;
+          object-fit: contain;
+          border-radius: 10px;
+          box-shadow: 0 24px 70px rgba(0, 0, 0, .55);
+          transform-origin: center center;
+          transition: transform .22s cubic-bezier(.22, 1, .36, 1);
+          animation: communityLightboxImgIn .26s cubic-bezier(.22, 1, .36, 1) both;
+          touch-action: none;
+          will-change: transform;
+        }
+
+        .community-lightbox-img.is-dragging {
+          transition: none;
+        }
+
+        .community-lightbox-nav {
+          position: absolute;
+          top: 50%;
+          transform: translateY(-50%);
+          z-index: 4;
+          width: 48px;
+          height: 48px;
+          border: 1px solid rgba(255, 255, 255, .14);
+          border-radius: 999px;
+          display: grid;
+          place-items: center;
+          background: rgba(15, 23, 42, .56);
+          color: #ffffff;
+          backdrop-filter: blur(10px);
+          -webkit-backdrop-filter: blur(10px);
+          cursor: pointer;
+          transition: background .18s ease, transform .18s ease;
+          -webkit-tap-highlight-color: transparent;
+        }
+
+        .community-lightbox-nav:hover {
+          background: rgba(99, 102, 241, .75);
+          transform: translateY(-50%) scale(1.08);
+        }
+
+        .community-lightbox-nav.is-prev {
+          left: 16px;
+        }
+
+        .community-lightbox-nav.is-next {
+          right: 16px;
+        }
+
+        .community-lightbox-bottom {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: .85rem;
+          padding: .75rem max(1.1rem, env(safe-area-inset-right)) max(.9rem, env(safe-area-inset-bottom)) max(1.1rem, env(safe-area-inset-left));
+          background: linear-gradient(0deg, rgba(8, 12, 24, .88), rgba(8, 12, 24, 0));
+          z-index: 5;
+        }
+
+        .community-lightbox-caption {
+          max-width: min(760px, 100%);
+          max-height: 110px;
+          overflow-y: auto;
+          padding: .6rem .9rem;
+          border-radius: 14px;
+          background: rgba(15, 23, 42, .62);
+          border: 1px solid rgba(255, 255, 255, .1);
+          color: #f1f5f9;
+          font-size: .9rem;
+          line-height: 1.48;
+          white-space: pre-wrap;
+          word-break: break-word;
+          user-select: text;
+        }
+
+        .community-lightbox-hint {
+          font-size: .75rem;
+          color: rgba(203, 213, 225, .68);
+        }
+
+        .community-lightbox-reply-btn {
+          flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          gap: .4rem;
+          height: 38px;
+          padding: 0 1rem;
+          border: 1px solid rgba(255, 255, 255, .2);
+          border-radius: 999px;
+          background: rgba(99, 102, 241, .86);
+          color: #ffffff;
+          font-size: .82rem;
+          font-weight: 700;
+          cursor: pointer;
+          box-shadow: 0 6px 18px rgba(79, 70, 229, .38);
+          transition: background .16s ease, transform .14s ease;
+        }
+
+        .community-lightbox-reply-btn:hover {
+          background: #4f46e5;
+          transform: translateY(-1px);
+        }
+
+        @keyframes communityLightboxFade {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+
+        @keyframes communityLightboxImgIn {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .community-lightbox,
+          .community-lightbox-img {
+            animation: none;
+            transition: none;
+          }
+        }
+
+        @media (hover: none) {
+          .community-msg-image-badge {
+            opacity: .9;
+            transform: scale(1);
+            width: 26px;
+            height: 26px;
+            right: 6px;
+            bottom: 6px;
+          }
+        }
+
+        @media (max-width: 760px) {
+          .community-lightbox-stage {
+            padding: .4rem .5rem;
+          }
+
+          .community-lightbox-nav {
+            width: 40px;
+            height: 40px;
+            background: rgba(15, 23, 42, .48);
+          }
+
+          .community-lightbox-nav.is-prev {
+            left: 8px;
+          }
+
+          .community-lightbox-nav.is-next {
+            right: 8px;
+          }
+
+          .community-lightbox-img {
+            border-radius: 6px;
+          }
+
+          .community-lightbox-bottom {
+            flex-direction: column;
+            align-items: stretch;
+            gap: .55rem;
+          }
+
+          .community-lightbox-caption {
+            font-size: .84rem;
+            max-height: 92px;
+          }
+
+          .community-lightbox-hint {
+            text-align: center;
+          }
+
+          .community-lightbox-reply-btn {
+            align-self: flex-end;
+            height: 36px;
+          }
+        }
+
+        @media (max-width: 520px) {
+          .community-lightbox-top {
+            gap: .4rem;
+            padding: max(.6rem, env(safe-area-inset-top)) max(.6rem, env(safe-area-inset-right)) .55rem max(.6rem, env(safe-area-inset-left));
+          }
+
+          .community-lightbox-avatar {
+            flex: 0 0 32px;
+            width: 32px;
+            height: 32px;
+            font-size: .7rem;
+          }
+
+          .community-lightbox-name {
+            font-size: .84rem;
+          }
+
+          .community-lightbox-time {
+            font-size: .68rem;
+          }
+
+          .community-lightbox-counter {
+            display: none;
+          }
+
+          .community-lightbox-btn.is-desktop-zoom {
+            display: none;
+          }
+
+          .community-lightbox-zoom-pill {
+            display: none;
+          }
+
+          .community-lightbox-btn {
+            width: 36px;
+            height: 36px;
+          }
+
+          .community-lightbox-nav {
+            width: 34px;
+            height: 34px;
           }
         }
       `}</style>
