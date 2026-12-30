@@ -32,6 +32,11 @@ export default function ProLoginPage() {
         throw new Error(data.error || 'Your account is pending approval. Please wait up to 5 hours or call 0947257165.');
       }
 
+      if (!data.accessActive) {
+        setError(data.message || 'Your account is pending approval. Please wait up to 5 hours or call 0947257165.');
+        return;
+      }
+
       localStorage.setItem('kolfe_pro_student_session', JSON.stringify({
         account: data.account,
         subscription: data.subscription,
@@ -39,7 +44,7 @@ export default function ProLoginPage() {
         loggedInAt: new Date().toISOString(),
       }));
 
-      router.push('/pro-account');
+      router.push('/');
     } catch (err) {
       setError(err.message || 'Login failed.');
     } finally {
