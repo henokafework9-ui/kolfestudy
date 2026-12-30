@@ -554,6 +554,33 @@ export async function deleteMessage(id) {
 // ---------------- COMMUNITY CHAT ----------------
 const COMMUNITY_REPLY_PREFIX = '[[REPLY_META:';
 const COMMUNITY_REPLY_SUFFIX = ']]\n';
+const COMMUNITY_VOICE_PREFIX = '[[VOICE_META:';
+const COMMUNITY_VOICE_SUFFIX = ']]';
+
+function sanitizeWaveform(rawWaveform) {
+  let list = rawWaveform;
+  if (typeof rawWaveform === 'string') {
+    try {
+      list = JSON.parse(rawWaveform);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 48)
+    .map((val) => {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return 0.12;
+      return Math.round(Math.min(1, Math.max(0.06, n)) * 100) / 100;
+    });
+}
+
+function sanitizeAudioDuration(rawDuration) {
+  const n = Number(rawDuration);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(Math.min(900, n) * 10) / 10;
+}
 
 function sanitizeReplyMeta(replyTo) {
   if (!replyTo || !replyTo.id) return null;
@@ -562,7 +589,34 @@ function sanitizeReplyMeta(replyTo) {
     name: String(replyTo.name || 'Student').trim().slice(0, 80) || 'Student',
     text: String(replyTo.text || '').trim().slice(0, 200),
     has_image: Boolean(replyTo.has_image ?? replyTo.hasImage),
+    has_audio: Boolean(replyTo.has_audio ?? replyTo.hasAudio),
   };
+}
+
+function parseVoiceMarker(rawText) {
+  let text = typeof rawText === 'string' ? rawText : '';
+  let voice = null;
+  if (text.startsWith(COMMUNITY_VOICE_PREFIX)) {
+    const endIdx = text.indexOf(COMMUNITY_VOICE_SUFFIX);
+    if (endIdx !== -1) {
+      const rawMeta = text.slice(COMMUNITY_VOICE_PREFIX.length, endIdx);
+      try {
+        const parsed = JSON.parse(rawMeta);
+        if (parsed && typeof parsed.url === 'string' && parsed.url.trim()) {
+          voice = {
+            audio_url: parsed.url.trim(),
+            audio_duration: sanitizeAudioDuration(parsed.duration),
+            audio_waveform: sanitizeWaveform(parsed.waveform),
+          };
+          text = text.slice(endIdx + COMMUNITY_VOICE_SUFFIX.length);
+          if (text.startsWith('\n')) text = text.slice(1);
+        }
+      } catch {
+        // Leave text untouched if marker is malformed
+      }
+    }
+  }
+  return { text, voice };
 }
 
 function formatCommunityMessage(item) {
@@ -570,15 +624,11 @@ function formatCommunityMessage(item) {
 
   let text = typeof item.text === 'string' ? item.text : '';
   let replyTo = null;
+  let audioUrl = typeof item.audio_url === 'string' ? item.audio_url.trim() : '';
+  let audioDuration = sanitizeAudioDuration(item.audio_duration);
+  let audioWaveform = sanitizeWaveform(item.audio_waveform);
 
-  if (item.reply_to_id != null && String(item.reply_to_id).trim() !== '') {
-    replyTo = {
-      id: String(item.reply_to_id),
-      name: item.reply_to_name || 'Student',
-      text: item.reply_to_text || '',
-      has_image: Boolean(item.reply_to_image),
-    };
-  } else if (text.startsWith(COMMUNITY_REPLY_PREFIX)) {
+  if (text.startsWith(COMMUNITY_REPLY_PREFIX)) {
     const endIdx = text.indexOf(COMMUNITY_REPLY_SUFFIX);
     if (endIdx !== -1) {
       const rawMeta = text.slice(COMMUNITY_REPLY_PREFIX.length, endIdx);
@@ -592,10 +642,33 @@ function formatCommunityMessage(item) {
     }
   }
 
+  if (!audioUrl) {
+    const parsedVoice = parseVoiceMarker(text);
+    if (parsedVoice.voice) {
+      audioUrl = parsedVoice.voice.audio_url;
+      audioDuration = parsedVoice.voice.audio_duration;
+      audioWaveform = parsedVoice.voice.audio_waveform;
+      text = parsedVoice.text;
+    }
+  }
+
+  if (item.reply_to_id != null && String(item.reply_to_id).trim() !== '') {
+    replyTo = {
+      id: String(item.reply_to_id),
+      name: item.reply_to_name || 'Student',
+      text: item.reply_to_text || '',
+      has_image: Boolean(item.reply_to_image),
+      has_audio: Boolean(item.reply_to_audio),
+    };
+  }
+
   return {
     ...item,
     id: item.id?.toString(),
     text,
+    audio_url: audioUrl,
+    audio_duration: audioDuration,
+    audio_waveform: audioWaveform,
     reply_to: replyTo,
   };
 }
@@ -611,8 +684,30 @@ export async function getCommunityMessages() {
   return (data || []).map(formatCommunityMessage);
 }
 
-export async function addCommunityMessage({ name, email, text, imageUrl, replyTo = null }) {
+function isMissingColumnError(error, columnFragment) {
+  if (!error) return false;
+  const errMsg = String(error.message || '');
+  return (
+    error.code === 'PGRST204' ||
+    error.code === '42703' ||
+    errMsg.includes(columnFragment)
+  );
+}
+
+export async function addCommunityMessage({
+  name,
+  email,
+  text,
+  imageUrl,
+  audioUrl = '',
+  audioDuration = 0,
+  audioWaveform = [],
+  replyTo = null,
+}) {
   const cleanText = text || '';
+  const cleanAudioUrl = String(audioUrl || '').trim();
+  const cleanDuration = sanitizeAudioDuration(audioDuration);
+  const cleanWaveform = sanitizeWaveform(audioWaveform);
   const replyMeta = sanitizeReplyMeta(replyTo);
 
   const basePayload = {
@@ -622,33 +717,77 @@ export async function addCommunityMessage({ name, email, text, imageUrl, replyTo
     image_url: imageUrl || '',
   };
 
+  if (cleanAudioUrl) {
+    basePayload.audio_url = cleanAudioUrl;
+    basePayload.audio_duration = cleanDuration;
+    basePayload.audio_waveform = cleanWaveform;
+  }
+
+  const attemptInsert = async (payload) => {
+    const res = await supabase
+      .from('community_messages')
+      .insert([payload])
+      .select()
+      .single();
+    return res;
+  };
+
   if (replyMeta) {
     const numericReplyId = /^\d+$/.test(replyMeta.id) ? Number(replyMeta.id) : null;
-    const withColumnsPayload = {
+    const withReplyColumns = {
       ...basePayload,
       reply_to_id: numericReplyId,
       reply_to_name: replyMeta.name,
       reply_to_text: replyMeta.text,
       reply_to_image: replyMeta.has_image,
+      ...(replyMeta.has_audio ? { reply_to_audio: true } : {}),
     };
 
-    const res = await supabase
-      .from('community_messages')
-      .insert([withColumnsPayload])
-      .select()
-      .single();
+    let res = await attemptInsert(withReplyColumns);
+    if (!res.error) return formatCommunityMessage(res.data);
 
-    if (!res.error) {
-      return formatCommunityMessage(res.data);
+    // Fallback if reply_to_audio column doesn't exist yet
+    if (replyMeta.has_audio && isMissingColumnError(res.error, 'reply_to_audio')) {
+      const withoutReplyAudio = { ...withReplyColumns };
+      delete withoutReplyAudio.reply_to_audio;
+      if (!withoutReplyAudio.reply_to_text) {
+        withoutReplyAudio.reply_to_text = 'Voice message';
+      }
+      res = await attemptInsert(withoutReplyAudio);
+      if (!res.error) {
+        const formatted = formatCommunityMessage(res.data);
+        return {
+          ...formatted,
+          reply_to: formatted.reply_to ? { ...formatted.reply_to, has_audio: true } : null,
+        };
+      }
     }
 
-    const errMsg = String(res.error.message || '');
-    const missingReplyColumn =
-      res.error.code === 'PGRST204' ||
-      res.error.code === '42703' ||
-      errMsg.includes('reply_to_');
+    // Fallback if audio columns don't exist yet
+    if (cleanAudioUrl && isMissingColumnError(res.error, 'audio_')) {
+      const voiceMetaJson = JSON.stringify({
+        url: cleanAudioUrl,
+        duration: cleanDuration,
+        waveform: cleanWaveform,
+      });
+      const encodedPayload = {
+        ...withReplyColumns,
+        text: cleanText
+          ? `${COMMUNITY_VOICE_PREFIX}${voiceMetaJson}${COMMUNITY_VOICE_SUFFIX}\n${cleanText}`
+          : `${COMMUNITY_VOICE_PREFIX}${voiceMetaJson}${COMMUNITY_VOICE_SUFFIX}`,
+      };
+      delete encodedPayload.audio_url;
+      delete encodedPayload.audio_duration;
+      delete encodedPayload.audio_waveform;
+      delete encodedPayload.reply_to_audio;
+      if (replyMeta.has_audio && !encodedPayload.reply_to_text) {
+        encodedPayload.reply_to_text = 'Voice message';
+      }
+      res = await attemptInsert(encodedPayload);
+      if (!res.error) return formatCommunityMessage(res.data);
+    }
 
-    if (missingReplyColumn) {
+    if (isMissingColumnError(res.error, 'reply_to_')) {
       throw new Error(
         'Replies require the new database columns. Please run the updated supabase_schema.sql migration in your Supabase SQL Editor.'
       );
@@ -657,14 +796,29 @@ export async function addCommunityMessage({ name, email, text, imageUrl, replyTo
     throw res.error;
   }
 
-  const { data, error } = await supabase
-    .from('community_messages')
-    .insert([basePayload])
-    .select()
-    .single();
+  let res = await attemptInsert(basePayload);
+  if (!res.error) return formatCommunityMessage(res.data);
 
-  if (error) throw error;
-  return formatCommunityMessage(data);
+  // Fallback if audio columns haven't been added to Supabase yet
+  if (cleanAudioUrl && isMissingColumnError(res.error, 'audio_')) {
+    const voiceMetaJson = JSON.stringify({
+      url: cleanAudioUrl,
+      duration: cleanDuration,
+      waveform: cleanWaveform,
+    });
+    const encodedPayload = {
+      name,
+      email,
+      text: cleanText
+        ? `${COMMUNITY_VOICE_PREFIX}${voiceMetaJson}${COMMUNITY_VOICE_SUFFIX}\n${cleanText}`
+        : `${COMMUNITY_VOICE_PREFIX}${voiceMetaJson}${COMMUNITY_VOICE_SUFFIX}`,
+      image_url: imageUrl || '',
+    };
+    res = await attemptInsert(encodedPayload);
+    if (!res.error) return formatCommunityMessage(res.data);
+  }
+
+  throw res.error;
 }
 
 export async function deleteCommunityMessage({ id, email }) {

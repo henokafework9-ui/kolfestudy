@@ -21,7 +21,18 @@ VALUES (
     'image/avif',
     'application/pdf',
     'application/msword',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'audio/webm',
+    'audio/ogg',
+    'audio/mp4',
+    'audio/m4a',
+    'audio/x-m4a',
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/wav',
+    'audio/x-wav',
+    'audio/aac',
+    'audio/flac'
   ]
 )
 ON CONFLICT (id) DO UPDATE SET
@@ -104,10 +115,14 @@ CREATE TABLE IF NOT EXISTS public.community_messages (
   email TEXT,
   text TEXT DEFAULT '',
   image_url TEXT DEFAULT '',
+  audio_url TEXT DEFAULT '',
+  audio_duration NUMERIC DEFAULT 0,
+  audio_waveform JSONB DEFAULT '[]'::jsonb,
   reply_to_id BIGINT,
   reply_to_name TEXT DEFAULT '',
   reply_to_text TEXT DEFAULT '',
   reply_to_image BOOLEAN DEFAULT false,
+  reply_to_audio BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -116,6 +131,21 @@ ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS reply_to_id BIGIN
 ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS reply_to_name TEXT DEFAULT '';
 ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS reply_to_text TEXT DEFAULT '';
 ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS reply_to_image BOOLEAN DEFAULT false;
+ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS reply_to_audio BOOLEAN DEFAULT false;
+
+-- Add voice message columns if community_messages already exists
+ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS audio_url TEXT DEFAULT '';
+ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS audio_duration NUMERIC DEFAULT 0;
+ALTER TABLE public.community_messages ADD COLUMN IF NOT EXISTS audio_waveform JSONB DEFAULT '[]'::jsonb;
+
+-- Migrate any previously encoded [[VOICE_META:...]] rows into dedicated columns and clean `text`
+UPDATE public.community_messages
+SET
+  audio_url = COALESCE((regexp_match(text, '^\[\[VOICE_META:(\{.*?\})\]\]\n?'))[1]::jsonb->>'url', ''),
+  audio_duration = COALESCE(NULLIF((regexp_match(text, '^\[\[VOICE_META:(\{.*?\})\]\]\n?'))[1]::jsonb->>'duration', '')::NUMERIC, 0),
+  audio_waveform = COALESCE((regexp_match(text, '^\[\[VOICE_META:(\{.*?\})\]\]\n?'))[1]::jsonb->'waveform', '[]'::jsonb),
+  text = regexp_replace(text, '^\[\[VOICE_META:\{.*?\}\]\]\n?', '')
+WHERE text ~ '^\[\[VOICE_META:\{.*?\}\]\]\n?';
 
 -- Migrate any previously encoded [[REPLY_META:...]] rows into dedicated columns and clean `text`
 UPDATE public.community_messages

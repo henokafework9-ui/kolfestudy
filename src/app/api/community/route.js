@@ -19,9 +19,26 @@ export async function POST(request) {
     const body = await request.json();
     const text = String(body.text || '').trim();
     const imageUrl = String(body.imageUrl || '').trim();
+    const audioUrl = String(body.audioUrl || '').trim();
+    const rawDuration = Number(body.audioDuration || 0);
+    const audioDuration = Number.isFinite(rawDuration) && rawDuration > 0
+      ? Math.round(Math.min(900, rawDuration) * 10) / 10
+      : 0;
+    const audioWaveform = Array.isArray(body.audioWaveform)
+      ? body.audioWaveform
+          .slice(0, 48)
+          .map((n) => {
+            const val = Number(n);
+            return Number.isFinite(val) ? Math.round(Math.min(1, Math.max(0.06, val)) * 100) / 100 : 0.12;
+          })
+      : [];
 
-    if (!text && !imageUrl) {
-      return NextResponse.json({ error: 'Write a message or attach an image.' }, { status: 400 });
+    if (!text && !imageUrl && !audioUrl) {
+      return NextResponse.json({ error: 'Write a message, record a voice note, or attach an image.' }, { status: 400 });
+    }
+
+    if (audioUrl && !/^https?:\/\//i.test(audioUrl) && !audioUrl.startsWith('/')) {
+      return NextResponse.json({ error: 'Invalid voice message URL.' }, { status: 400 });
     }
 
     const rawReply = body.replyTo;
@@ -31,6 +48,7 @@ export async function POST(request) {
           name: String(rawReply.name || 'Student').trim().slice(0, 80),
           text: String(rawReply.text || '').trim().slice(0, 200),
           has_image: Boolean(rawReply.has_image ?? rawReply.hasImage),
+          has_audio: Boolean(rawReply.has_audio ?? rawReply.hasAudio),
         }
       : null;
 
@@ -39,6 +57,9 @@ export async function POST(request) {
       email: String(body.email || '').trim().slice(0, 160),
       text,
       imageUrl,
+      audioUrl,
+      audioDuration,
+      audioWaveform,
       replyTo,
     });
 

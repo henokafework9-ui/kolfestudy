@@ -13,8 +13,45 @@ const ALLOWED_TYPES = new Set([
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/m4a',
+  'audio/x-m4a',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/aac',
+  'audio/flac',
 ]);
 const ALLOWED_MIME_TYPES = [...ALLOWED_TYPES];
+
+const EXT_MIME_FALLBACK = {
+  webm: 'audio/webm',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  opus: 'audio/ogg',
+  m4a: 'audio/mp4',
+  mp4: 'audio/mp4',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+};
+
+function normalizeMimeType(rawType, filename = '') {
+  const baseType = String(rawType || '').split(';')[0].trim().toLowerCase();
+  if (baseType === 'video/webm' && /\.webm$/i.test(filename) && /voice|audio/i.test(filename)) {
+    return 'audio/webm';
+  }
+  if (baseType === 'audio/mp3') return 'audio/mpeg';
+  if (baseType === 'audio/x-m4a' || baseType === 'audio/m4a') return 'audio/mp4';
+  if (baseType === 'audio/x-wav') return 'audio/wav';
+  if (baseType && ALLOWED_TYPES.has(baseType)) return baseType;
+  const ext = String(filename || '').split('.').pop()?.toLowerCase() || '';
+  return EXT_MIME_FALLBACK[ext] || baseType;
+}
 
 export async function POST(request) {
   try {
@@ -25,7 +62,8 @@ export async function POST(request) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
 
-    if (!ALLOWED_TYPES.has(file.type)) {
+    const mimeType = normalizeMimeType(file.type, file.name);
+    if (!ALLOWED_TYPES.has(mimeType)) {
       return NextResponse.json({ error: 'Unsupported file type.' }, { status: 415 });
     }
 
@@ -49,7 +87,7 @@ export async function POST(request) {
     const storage = supabase.storage.from(STORAGE_BUCKET);
     const fileBuffer = Buffer.from(await file.arrayBuffer());
     let { error } = await storage.upload(storagePath, fileBuffer, {
-      contentType: file.type,
+      contentType: mimeType,
       upsert: false,
     });
 
@@ -66,9 +104,27 @@ export async function POST(request) {
 
       // Another upload may have created the bucket concurrently; retry in either case.
       ({ error } = await storage.upload(storagePath, fileBuffer, {
-        contentType: file.type,
+        contentType: mimeType,
         upsert: false,
       }));
+    } else if (
+      error &&
+      /mime|content.?type|not supported|invalid/i.test(`${error.message || ''} ${error.code || ''}`)
+    ) {
+      const { error: updateError } = await supabase.storage.updateBucket(STORAGE_BUCKET, {
+        public: true,
+        fileSizeLimit: MAX_FILE_SIZE,
+        allowedMimeTypes: ALLOWED_MIME_TYPES,
+      });
+
+      if (updateError) {
+        console.error('Could not update Supabase Storage bucket MIME types:', updateError);
+      } else {
+        ({ error } = await storage.upload(storagePath, fileBuffer, {
+          contentType: mimeType,
+          upsert: false,
+        }));
+      }
     }
 
     if (error) {
@@ -82,7 +138,7 @@ export async function POST(request) {
     }
 
     const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
-    return NextResponse.json({ fileUrl: data.publicUrl }, { status: 201 });
+    return NextResponse.json({ fileUrl: data.publicUrl, mimeType }, { status: 201 });
   } catch (error) {
     console.error('File Upload Error:', error);
     return NextResponse.json({ error: 'File upload failed' }, { status: 500 });

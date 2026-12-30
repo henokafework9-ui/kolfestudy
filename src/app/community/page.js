@@ -10,6 +10,9 @@ import {
   ImagePlus,
   Loader2,
   Maximize2,
+  Mic,
+  Pause,
+  Play,
   Reply,
   RotateCw,
   Send,
@@ -20,6 +23,18 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import VoiceMessagePlayer from '@/components/VoiceMessagePlayer';
+import VoiceRecorderBar from '@/components/VoiceRecorderBar';
+import {
+  MAX_VOICE_DURATION_SEC,
+  MAX_VOICE_FILE_BYTES,
+  WAVEFORM_BAR_COUNT,
+  downsampleWaveform,
+  formatAudioTime,
+  formatSpeedLabel,
+  getNextPlaybackSpeed,
+  pickRecordingMimeType,
+} from '@/lib/audioUtils';
 
 export default function CommunityPage() {
   const [messages, setMessages] = useState([]);
@@ -49,6 +64,26 @@ export default function CommunityPage() {
   const [viewerIsDragging, setViewerIsDragging] = useState(false);
   const [viewerDownloading, setViewerDownloading] = useState(false);
 
+  // Voice recording state
+  const [voiceMode, setVoiceMode] = useState('idle'); // 'idle' | 'recording' | 'paused'
+  const [voiceLocked, setVoiceLocked] = useState(false);
+  const [voiceElapsed, setVoiceElapsed] = useState(0);
+  const [voiceLiveLevels, setVoiceLiveLevels] = useState([]);
+  const [voiceDraftUrl, setVoiceDraftUrl] = useState('');
+  const [voiceDraftSamples, setVoiceDraftSamples] = useState([]);
+  const [voiceUploading, setVoiceUploading] = useState(false);
+  const [voiceCancelProgress, setVoiceCancelProgress] = useState(0);
+  const [voiceLockProgress, setVoiceLockProgress] = useState(0);
+
+  // Global voice playback state (single active player + mini player + auto-play next)
+  const [activeAudioId, setActiveAudioId] = useState(null);
+  const [audioIsPlaying, setAudioIsPlaying] = useState(false);
+  const [audioBuffering, setAudioBuffering] = useState(false);
+  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [heardVoiceIds, setHeardVoiceIds] = useState(() => new Set());
+
   const mainRef = useRef(null);
   const messagesRef = useRef(null);
   const contentRef = useRef(null);
@@ -71,6 +106,31 @@ export default function CommunityPage() {
   const autoStickRef = useRef(true);
   const knownIdsRef = useRef(new Set());
   const forceScrollRef = useRef(false);
+
+  // Voice recording refs
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const recorderMimeRef = useRef({ mimeType: '', baseMime: 'audio/webm', ext: 'webm' });
+  const audioContextRef = useRef(null);
+  const analyserRef = useRef(null);
+  const levelRafRef = useRef(0);
+  const voiceTimerRef = useRef(null);
+  const voiceSamplesRef = useRef([]);
+  const lastSampleTimeRef = useRef(0);
+  const voiceElapsedRef = useRef(0);
+  const voiceDraftUrlRef = useRef('');
+  const voiceActionRef = useRef(null); // 'send' | 'cancel' | null
+  const micPointerRef = useRef(null);
+  const voiceStartingRef = useRef(false);
+  const voiceModeRef = useRef('idle');
+  const voiceLockedRef = useRef(false);
+  const voiceCapHitRef = useRef(false);
+  const audioPlayerRef = useRef(null);
+  const miniProgressRef = useRef(null);
+  const activeAudioIdRef = useRef(null);
+  const messagesStateRef = useRef([]);
+  const playbackRateRef = useRef(1);
 
   const cancelScrollAnimation = useCallback(() => {
     if (pendingScrollRef.current) {
@@ -245,6 +305,15 @@ export default function CommunityPage() {
         name: session?.account?.full_name || 'Student',
         email: session?.account?.email || '',
       });
+      const savedSpeed = Number(localStorage.getItem('kolfe_voice_speed') || '1');
+      if ([0.75, 1, 1.5, 2].includes(savedSpeed)) {
+        setPlaybackRate(savedSpeed);
+        playbackRateRef.current = savedSpeed;
+      }
+      const savedHeard = JSON.parse(localStorage.getItem('kolfe_voice_heard_ids') || '[]');
+      if (Array.isArray(savedHeard)) {
+        setHeardVoiceIds(new Set(savedHeard.slice(-200).map(String)));
+      }
     } catch {}
 
     const load = async () => {
@@ -255,7 +324,13 @@ export default function CommunityPage() {
         setMessages((current) => {
           if (
             current.length === data.length &&
-            current.every((item, idx) => item.id === data[idx]?.id && item.text === data[idx]?.text)
+            current.every(
+              (item, idx) =>
+                item.id === data[idx]?.id &&
+                item.text === data[idx]?.text &&
+                item.image_url === data[idx]?.image_url &&
+                item.audio_url === data[idx]?.audio_url,
+            )
           ) {
             return current;
           }
@@ -404,6 +479,8 @@ export default function CommunityPage() {
       name: message.name || 'Student',
       text: String(message.text || '').trim().slice(0, 200),
       has_image: Boolean(message.image_url),
+      has_audio: Boolean(message.audio_url),
+      audio_duration: Number(message.audio_duration || 0),
     });
     requestAnimationFrame(() => {
       inputRef.current?.focus({ preventScroll: true });
@@ -472,6 +549,17 @@ export default function CommunityPage() {
 
       if (replyingTo?.id === targetId) {
         setReplyingTo(null);
+      }
+      if (activeAudioIdRef.current === targetId) {
+        if (audioPlayerRef.current) {
+          audioPlayerRef.current.pause();
+          audioPlayerRef.current.src = '';
+        }
+        setActiveAudioId(null);
+        setAudioIsPlaying(false);
+        setAudioBuffering(false);
+        setAudioCurrentTime(0);
+        setAudioDuration(0);
       }
 
       const timer = setTimeout(() => {
@@ -765,6 +853,686 @@ export default function CommunityPage() {
     viewerZoom,
   ]);
 
+  // Keep refs synced for event listeners & async callbacks
+  useEffect(() => {
+    messagesStateRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    activeAudioIdRef.current = activeAudioId;
+  }, [activeAudioId]);
+
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate]);
+
+  useEffect(() => {
+    voiceModeRef.current = voiceMode;
+  }, [voiceMode]);
+
+  useEffect(() => {
+    voiceLockedRef.current = voiceLocked;
+  }, [voiceLocked]);
+
+  const markVoiceHeard = useCallback((id) => {
+    const strId = String(id || '');
+    if (!strId) return;
+    setHeardVoiceIds((prev) => {
+      if (prev.has(strId)) return prev;
+      const next = new Set(prev);
+      next.add(strId);
+      try {
+        localStorage.setItem('kolfe_voice_heard_ids', JSON.stringify(Array.from(next).slice(-200)));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const activeAudioMessage = useMemo(
+    () => (activeAudioId ? messages.find((m) => String(m.id) === activeAudioId) || null : null),
+    [activeAudioId, messages],
+  );
+
+  const stopGlobalAudio = useCallback(() => {
+    const audio = audioPlayerRef.current;
+    if (audio) {
+      audio.pause();
+      audio.src = '';
+    }
+    setActiveAudioId(null);
+    setAudioIsPlaying(false);
+    setAudioBuffering(false);
+    setAudioCurrentTime(0);
+    setAudioDuration(0);
+  }, []);
+
+  const playVoiceMessage = useCallback(async (message) => {
+    const audio = audioPlayerRef.current;
+    const msgId = String(message?.id || '');
+    if (!audio || !msgId || !message?.audio_url) return;
+
+    const sameTrack = activeAudioIdRef.current === msgId && audio.src;
+    if (sameTrack) {
+      if (!audio.paused) {
+        audio.pause();
+        setAudioIsPlaying(false);
+      } else {
+        try {
+          audio.playbackRate = playbackRateRef.current;
+          await audio.play();
+          setAudioIsPlaying(true);
+        } catch {
+          setError('Unable to play this voice message.');
+        }
+      }
+      return;
+    }
+
+    setError('');
+    markVoiceHeard(msgId);
+    setActiveAudioId(msgId);
+    setAudioCurrentTime(0);
+    setAudioDuration(Number(message.audio_duration || 0));
+    setAudioBuffering(true);
+    setAudioIsPlaying(false);
+
+    audio.src = message.audio_url;
+    audio.playbackRate = playbackRateRef.current;
+    audio.load();
+
+    try {
+      await audio.play();
+      setAudioIsPlaying(true);
+    } catch {
+      setAudioBuffering(false);
+      setAudioIsPlaying(false);
+      setError('Could not play this voice message. Try again or download it.');
+    }
+  }, [markVoiceHeard]);
+
+  const seekVoiceMessage = useCallback(async (message, fraction) => {
+    const audio = audioPlayerRef.current;
+    const msgId = String(message?.id || '');
+    if (!audio || !msgId || !message?.audio_url) return;
+
+    const clamped = Math.min(1, Math.max(0, Number(fraction) || 0));
+    if (activeAudioIdRef.current !== msgId || !audio.src) {
+      markVoiceHeard(msgId);
+      setActiveAudioId(msgId);
+      setAudioBuffering(true);
+      audio.src = message.audio_url;
+      audio.playbackRate = playbackRateRef.current;
+      audio.load();
+
+      const applySeekOnReady = () => {
+        const dur = Number.isFinite(audio.duration) && audio.duration > 0
+          ? audio.duration
+          : Number(message.audio_duration || 0);
+        if (dur > 0) {
+          audio.currentTime = clamped * dur;
+          setAudioCurrentTime(clamped * dur);
+          setAudioDuration(dur);
+        }
+        audio.play().then(() => setAudioIsPlaying(true)).catch(() => {});
+      };
+
+      if (audio.readyState >= 1) {
+        applySeekOnReady();
+      } else {
+        audio.addEventListener('loadedmetadata', applySeekOnReady, { once: true });
+      }
+      return;
+    }
+
+    const dur = Number.isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration
+      : Number(message.audio_duration || 0);
+    if (dur > 0) {
+      const target = clamped * dur;
+      audio.currentTime = target;
+      setAudioCurrentTime(target);
+      setAudioDuration(dur);
+    }
+  }, [markVoiceHeard]);
+
+  const cyclePlaybackSpeed = useCallback(() => {
+    setPlaybackRate((prev) => {
+      const next = getNextPlaybackSpeed(prev);
+      playbackRateRef.current = next;
+      if (audioPlayerRef.current) {
+        audioPlayerRef.current.playbackRate = next;
+      }
+      try {
+        localStorage.setItem('kolfe_voice_speed', String(next));
+      } catch {}
+      showReplyToast(`Playback speed: ${formatSpeedLabel(next)}`);
+      return next;
+    });
+  }, [showReplyToast]);
+
+  const handleGlobalAudioEnded = useCallback(() => {
+    const finishedId = activeAudioIdRef.current;
+    setAudioIsPlaying(false);
+    setAudioBuffering(false);
+    setAudioCurrentTime(0);
+
+    // Telegram-style auto-play next voice message in chat
+    const list = messagesStateRef.current;
+    const finishedIdx = list.findIndex((m) => String(m.id) === finishedId);
+    if (finishedIdx >= 0) {
+      const nextVoice = list.slice(finishedIdx + 1).find((m) => Boolean(m.audio_url));
+      if (nextVoice) {
+        playVoiceMessage(nextVoice);
+        const node = messageNodesRef.current.get(String(nextVoice.id));
+        if (node) {
+          node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          flashLatestMessage(String(nextVoice.id));
+        }
+        return;
+      }
+    }
+    setActiveAudioId(null);
+  }, [flashLatestMessage, playVoiceMessage]);
+
+  const handleMiniScrub = useCallback((event) => {
+    if (!activeAudioMessage || !miniProgressRef.current) return;
+    const rect = miniProgressRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const frac = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    seekVoiceMessage(activeAudioMessage, frac);
+  }, [activeAudioMessage, seekVoiceMessage]);
+
+  // --- Voice Recording Helpers ---
+  const triggerHaptic = useCallback((ms = 12) => {
+    try {
+      navigator.vibrate?.(ms);
+    } catch {}
+  }, []);
+
+  const stopLevelMonitor = useCallback(() => {
+    if (levelRafRef.current) {
+      cancelAnimationFrame(levelRafRef.current);
+      levelRafRef.current = 0;
+    }
+  }, []);
+
+  const clearVoiceTimer = useCallback(() => {
+    if (voiceTimerRef.current) {
+      clearInterval(voiceTimerRef.current);
+      voiceTimerRef.current = null;
+    }
+  }, []);
+
+  const revokeDraftUrl = useCallback(() => {
+    if (voiceDraftUrlRef.current) {
+      URL.revokeObjectURL(voiceDraftUrlRef.current);
+      voiceDraftUrlRef.current = '';
+    }
+    setVoiceDraftUrl('');
+  }, []);
+
+  const releaseMediaResources = useCallback(() => {
+    stopLevelMonitor();
+    clearVoiceTimer();
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    analyserRef.current = null;
+  }, [clearVoiceTimer, stopLevelMonitor]);
+
+  const resetVoiceUI = useCallback(() => {
+    revokeDraftUrl();
+    audioChunksRef.current = [];
+    voiceSamplesRef.current = [];
+    voiceElapsedRef.current = 0;
+    voiceActionRef.current = null;
+    voiceCapHitRef.current = false;
+    mediaRecorderRef.current = null;
+    setVoiceMode('idle');
+    setVoiceLocked(false);
+    setVoiceElapsed(0);
+    setVoiceLiveLevels([]);
+    setVoiceDraftSamples([]);
+    setVoiceCancelProgress(0);
+    setVoiceLockProgress(0);
+  }, [revokeDraftUrl]);
+
+  const startLevelMonitor = useCallback(() => {
+    stopLevelMonitor();
+    const analyser = analyserRef.current;
+    if (!analyser) return;
+    const buffer = new Uint8Array(analyser.fftSize);
+    lastSampleTimeRef.current = 0;
+
+    const tick = (now) => {
+      if (voiceModeRef.current !== 'recording') return;
+      if (now - lastSampleTimeRef.current >= 70) {
+        lastSampleTimeRef.current = now;
+        analyser.getByteTimeDomainData(buffer);
+        let sumSq = 0;
+        for (let i = 0; i < buffer.length; i += 1) {
+          const norm = (buffer[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / buffer.length);
+        const level = Math.min(1, Math.max(0.08, rms * 3.8));
+        voiceSamplesRef.current.push(level);
+        setVoiceLiveLevels((prev) => {
+          const next = prev.length >= 30 ? prev.slice(prev.length - 29) : prev.slice();
+          next.push(level);
+          return next;
+        });
+      }
+      levelRafRef.current = requestAnimationFrame(tick);
+    };
+
+    levelRafRef.current = requestAnimationFrame(tick);
+  }, [stopLevelMonitor]);
+
+  const startVoiceTimer = useCallback(() => {
+    clearVoiceTimer();
+    const startTs = Date.now() - voiceElapsedRef.current * 1000;
+    voiceTimerRef.current = setInterval(() => {
+      if (voiceModeRef.current !== 'recording') return;
+      const secs = (Date.now() - startTs) / 1000;
+      voiceElapsedRef.current = secs;
+      setVoiceElapsed(secs);
+
+      if (secs >= MAX_VOICE_DURATION_SEC && !voiceCapHitRef.current) {
+        voiceCapHitRef.current = true;
+        const recorder = mediaRecorderRef.current;
+        if (recorder && recorder.state === 'recording') {
+          try {
+            recorder.requestData();
+            recorder.pause();
+          } catch {}
+          stopLevelMonitor();
+          clearVoiceTimer();
+          const mime = recorderMimeRef.current.baseMime || 'audio/webm';
+          const previewBlob = new Blob(audioChunksRef.current, { type: mime });
+          revokeDraftUrl();
+          const url = URL.createObjectURL(previewBlob);
+          voiceDraftUrlRef.current = url;
+          setVoiceDraftUrl(url);
+          setVoiceDraftSamples([...voiceSamplesRef.current]);
+          setVoiceMode('paused');
+          setVoiceLocked(true);
+          showReplyToast('Max 5:00 reached — ready to review & send!');
+        }
+      }
+    }, 100);
+  }, [clearVoiceTimer, revokeDraftUrl, showReplyToast, stopLevelMonitor]);
+
+  const uploadAndSendVoiceBlob = useCallback(async (blob, durationSec, samples) => {
+    if (!blob || blob.size < 250 || durationSec < 0.5) {
+      showReplyToast('Hold longer to record a voice message.');
+      return;
+    }
+    if (blob.size > MAX_VOICE_FILE_BYTES) {
+      setError('Voice message exceeded 4 MB limit. Try recording a shorter note.');
+      return;
+    }
+
+    setVoiceUploading(true);
+    setError('');
+
+    try {
+      const { baseMime, ext } = recorderMimeRef.current;
+      const mimeType = (blob.type || baseMime || 'audio/webm').split(';')[0];
+      const file = new File([blob], `voice-${Date.now()}.${ext || 'webm'}`, { type: mimeType });
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const upload = await fetch('/api/upload', { method: 'POST', body: formData });
+      const uploadData = await upload.json();
+      if (!upload.ok) throw new Error(uploadData.error || 'Voice upload failed');
+
+      const waveform = downsampleWaveform(samples, WAVEFORM_BAR_COUNT);
+      const response = await fetch('/api/community', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...identity,
+          text: text.trim(),
+          imageUrl: '',
+          audioUrl: uploadData.fileUrl,
+          audioDuration: Math.round(durationSec * 10) / 10,
+          audioWaveform: waveform,
+          replyTo: replyingTo,
+        }),
+      });
+      const saved = await response.json();
+      if (!response.ok) throw new Error(saved.error || 'Voice message could not be sent');
+
+      forceScrollRef.current = true;
+      setMessages((current) => [...current, saved]);
+      setText('');
+      setReplyingTo(null);
+      markVoiceHeard(saved.id);
+      triggerHaptic(18);
+    } catch (err) {
+      setError(err.message || 'Could not send voice message.');
+    } finally {
+      setVoiceUploading(false);
+    }
+  }, [identity, markVoiceHeard, replyingTo, showReplyToast, text, triggerHaptic]);
+
+  const startVoiceRecording = useCallback(async ({ locked = true } = {}) => {
+    if (voiceStartingRef.current || voiceModeRef.current !== 'idle' || sending || voiceUploading) {
+      return false;
+    }
+    if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setError('Voice recording is not supported in this browser.');
+      return false;
+    }
+
+    // Pause any playing voice note so it won't bleed into the mic
+    if (audioPlayerRef.current && !audioPlayerRef.current.paused) {
+      audioPlayerRef.current.pause();
+      setAudioIsPlaying(false);
+    }
+
+    voiceStartingRef.current = true;
+    setError('');
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+
+      mediaStreamRef.current = stream;
+      const mimeConfig = pickRecordingMimeType();
+      recorderMimeRef.current = mimeConfig;
+
+      const options = { audioBitsPerSecond: 48000 };
+      if (mimeConfig.mimeType) options.mimeType = mimeConfig.mimeType;
+
+      let recorder;
+      try {
+        recorder = new MediaRecorder(stream, options);
+      } catch {
+        recorder = new MediaRecorder(stream);
+      }
+
+      audioChunksRef.current = [];
+      voiceSamplesRef.current = [];
+      voiceElapsedRef.current = 0;
+      voiceActionRef.current = null;
+      voiceCapHitRef.current = false;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const action = voiceActionRef.current;
+        const chunks = audioChunksRef.current.slice();
+        const duration = voiceElapsedRef.current;
+        const samples = voiceSamplesRef.current.slice();
+        const baseMime = recorderMimeRef.current.baseMime || 'audio/webm';
+        releaseMediaResources();
+        resetVoiceUI();
+
+        if (action === 'send') {
+          const blob = new Blob(chunks, { type: baseMime });
+          uploadAndSendVoiceBlob(blob, duration, samples);
+        } else if (action === 'cancel') {
+          showReplyToast('Voice recording discarded');
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+
+      // Setup Web Audio analyser for live waveform
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          source.connect(analyser);
+          audioContextRef.current = ctx;
+          analyserRef.current = analyser;
+        }
+      } catch {
+        // Waveform fallback still works cleanly
+      }
+
+      recorder.start(180);
+      const pointerStillHeld = Boolean(micPointerRef.current);
+      const effectiveLocked = locked || !pointerStillHeld;
+      voiceModeRef.current = 'recording';
+      setVoiceMode('recording');
+      setVoiceLocked(effectiveLocked);
+      setVoiceElapsed(0);
+      setVoiceLiveLevels([]);
+      setVoiceCancelProgress(0);
+      setVoiceLockProgress(0);
+      triggerHaptic(14);
+      startLevelMonitor();
+      startVoiceTimer();
+      return true;
+    } catch (err) {
+      releaseMediaResources();
+      resetVoiceUI();
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+        setError('Microphone access denied. Please allow microphone permission in your browser.');
+      } else if (err?.name === 'NotFoundError') {
+        setError('No microphone detected on this device.');
+      } else {
+        setError('Could not start voice recording. Check microphone settings.');
+      }
+      return false;
+    } finally {
+      voiceStartingRef.current = false;
+    }
+  }, [
+    releaseMediaResources,
+    resetVoiceUI,
+    sending,
+    showReplyToast,
+    startLevelMonitor,
+    startVoiceTimer,
+    triggerHaptic,
+    uploadAndSendVoiceBlob,
+    voiceUploading,
+  ]);
+
+  const cancelVoiceRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === 'inactive') {
+      releaseMediaResources();
+      resetVoiceUI();
+      return;
+    }
+    voiceActionRef.current = 'cancel';
+    try {
+      recorder.stop();
+    } catch {
+      releaseMediaResources();
+      resetVoiceUI();
+    }
+    triggerHaptic(10);
+  }, [releaseMediaResources, resetVoiceUI, triggerHaptic]);
+
+  const pauseVoiceRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state !== 'recording') return;
+
+    stopLevelMonitor();
+    clearVoiceTimer();
+    try {
+      recorder.requestData();
+      recorder.pause();
+    } catch {
+      return;
+    }
+
+    // Small tick so final chunk from requestData lands before building preview blob
+    setTimeout(() => {
+      const mime = recorderMimeRef.current.baseMime || 'audio/webm';
+      const blob = new Blob(audioChunksRef.current, { type: mime });
+      revokeDraftUrl();
+      const url = URL.createObjectURL(blob);
+      voiceDraftUrlRef.current = url;
+      setVoiceDraftUrl(url);
+      setVoiceDraftSamples([...voiceSamplesRef.current]);
+      voiceModeRef.current = 'paused';
+      setVoiceMode('paused');
+      setVoiceLocked(true);
+    }, 60);
+  }, [clearVoiceTimer, revokeDraftUrl, stopLevelMonitor]);
+
+  const resumeVoiceRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state !== 'paused' || voiceElapsedRef.current >= MAX_VOICE_DURATION_SEC) {
+      return;
+    }
+    revokeDraftUrl();
+    try {
+      recorder.resume();
+    } catch {
+      return;
+    }
+    voiceModeRef.current = 'recording';
+    setVoiceMode('recording');
+    startLevelMonitor();
+    startVoiceTimer();
+  }, [revokeDraftUrl, startLevelMonitor, startVoiceTimer]);
+
+  const sendVoiceRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === 'inactive') return;
+    if (voiceElapsedRef.current < 0.5) {
+      cancelVoiceRecording();
+      showReplyToast('Hold longer to record a voice message.');
+      return;
+    }
+    voiceActionRef.current = 'send';
+    stopLevelMonitor();
+    clearVoiceTimer();
+    try {
+      if (recorder.state === 'paused') {
+        recorder.stop();
+      } else {
+        recorder.requestData();
+        recorder.stop();
+      }
+    } catch {
+      releaseMediaResources();
+      resetVoiceUI();
+    }
+  }, [cancelVoiceRecording, clearVoiceTimer, releaseMediaResources, resetVoiceUI, showReplyToast, stopLevelMonitor]);
+
+  // Telegram-style pointer handlers on Mic button: Tap = hands-free, Hold+Release = instant send, Slide left = cancel, Slide up = lock
+  const handleMicPointerDown = useCallback((event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    if (voiceModeRef.current !== 'idle' || sending || voiceUploading) return;
+    event.preventDefault();
+    micPointerRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startTime: Date.now(),
+      cancelled: false,
+      locked: false,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {}
+    startVoiceRecording({ locked: false });
+  }, [sending, startVoiceRecording, voiceUploading]);
+
+  const handleMicPointerMove = useCallback((event) => {
+    const p = micPointerRef.current;
+    if (!p || p.pointerId !== event.pointerId || p.locked || p.cancelled) return;
+    if (voiceModeRef.current !== 'recording' || voiceLockedRef.current) return;
+
+    const dx = event.clientX - p.startX;
+    const dy = event.clientY - p.startY;
+
+    const cancelProg = dx < -12 ? Math.min(1, (-dx - 12) / 86) : 0;
+    const lockProg = dy < -12 ? Math.min(1, (-dy - 12) / 56) : 0;
+    setVoiceCancelProgress(cancelProg);
+    setVoiceLockProgress(lockProg);
+
+    if (cancelProg >= 1) {
+      p.cancelled = true;
+      micPointerRef.current = null;
+      cancelVoiceRecording();
+    } else if (lockProg >= 1) {
+      p.locked = true;
+      setVoiceLocked(true);
+      setVoiceCancelProgress(0);
+      setVoiceLockProgress(0);
+      triggerHaptic(18);
+    }
+  }, [cancelVoiceRecording, triggerHaptic]);
+
+  const handleMicPointerUp = useCallback((event) => {
+    const p = micPointerRef.current;
+    if (!p || p.pointerId !== event.pointerId) return;
+    micPointerRef.current = null;
+    setVoiceCancelProgress(0);
+    setVoiceLockProgress(0);
+
+    if (p.cancelled || p.locked || voiceLockedRef.current) return;
+    const heldMs = Date.now() - p.startTime;
+
+    // Quick click/tap (< 480ms) locks hands-free mode; sustained press-and-hold sends on release!
+    if (heldMs < 480) {
+      setVoiceLocked(true);
+      return;
+    }
+
+    if (voiceModeRef.current === 'recording') {
+      sendVoiceRecording();
+    }
+  }, [sendVoiceRecording]);
+
+  // Cleanup recording resources on unmount
+  useEffect(() => {
+    return () => {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        voiceActionRef.current = null;
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {}
+      }
+      releaseMediaResources();
+      if (voiceDraftUrlRef.current) {
+        URL.revokeObjectURL(voiceDraftUrlRef.current);
+      }
+    };
+  }, [releaseMediaResources]);
+
+  // Escape discards active voice recording if no modal/lightbox is open
+  useEffect(() => {
+    if (voiceMode === 'idle' || activeImageMessage || deleteTarget) return;
+    const onKey = (event) => {
+      if (event.key === 'Escape') {
+        cancelVoiceRecording();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeImageMessage, cancelVoiceRecording, deleteTarget, voiceMode]);
+
   const sendMessage = async (event) => {
     event.preventDefault();
     if (!text.trim() && !image) return;
@@ -813,9 +1581,40 @@ export default function CommunityPage() {
   const isMine = (message) => message.email && identity.email && message.email.toLowerCase() === identity.email.toLowerCase();
 
   const canSend = !sending && (Boolean(text.trim()) || Boolean(image));
+  const showMicButton = voiceMode === 'idle' && !canSend && !sending && !voiceUploading;
+  const activeAudioProgress =
+    audioDuration > 0 ? Math.min(1, Math.max(0, audioCurrentTime / audioDuration)) : 0;
 
   return (
     <main ref={mainRef} className="community-main">
+      {/* Hidden global audio element for Telegram-style single-stream voice playback */}
+      <audio
+        ref={audioPlayerRef}
+        preload="none"
+        onLoadStart={() => setAudioBuffering(true)}
+        onCanPlay={() => setAudioBuffering(false)}
+        onPlaying={() => {
+          setAudioBuffering(false);
+          setAudioIsPlaying(true);
+        }}
+        onPause={() => setAudioIsPlaying(false)}
+        onWaiting={() => setAudioBuffering(true)}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setAudioDuration(d);
+        }}
+        onDurationChange={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setAudioDuration(d);
+        }}
+        onTimeUpdate={(e) => setAudioCurrentTime(e.currentTarget.currentTime)}
+        onEnded={handleGlobalAudioEnded}
+        onError={() => {
+          setAudioBuffering(false);
+          setAudioIsPlaying(false);
+        }}
+      />
+
       <div className="community-shell">
         <aside className="community-sidebar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '.65rem', marginBottom: '1.5rem' }}>
@@ -824,11 +1623,11 @@ export default function CommunityPage() {
           </div>
           <div style={{ borderRadius: 14, padding: '1rem', background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.12)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '.55rem', fontSize: '.88rem' }}><Wifi size={16} color="#86efac" /> Community online</div>
-            <p style={{ margin: '1rem 0 0', fontSize: '.78rem', lineHeight: 1.6, color: '#e0e7ff' }}>Share study help, questions, and useful images. Please stay respectful.</p>
+            <p style={{ margin: '1rem 0 0', fontSize: '.78rem', lineHeight: 1.6, color: '#e0e7ff' }}>Share study help, voice notes, questions, and useful images. Please stay respectful.</p>
           </div>
           <div style={{ marginTop: '1rem', borderRadius: 14, padding: '.85rem 1rem', background: 'rgba(15,23,42,.18)', border: '1px solid rgba(255,255,255,.08)', fontSize: '.78rem', color: '#e0e7ff' }}>
             <strong style={{ display: 'block', marginBottom: '.2rem', color: '#ffffff' }}>{messages.length} {messages.length === 1 ? 'message' : 'messages'}</strong>
-            <span style={{ color: '#c7d2fe' }}>Hover or tap any message to reply, or delete your own.</span>
+            <span style={{ color: '#c7d2fe' }}>Tap or hold the mic to send voice notes, or reply to any message.</span>
           </div>
         </aside>
 
@@ -846,6 +1645,78 @@ export default function CommunityPage() {
             <div className="community-header-avatar">{getInitials(identity.name)}</div>
           </header>
 
+          {activeAudioMessage ? (
+            <div className="community-mini-player" role="region" aria-label="Now playing voice message">
+              <button
+                type="button"
+                className="community-mini-play-btn"
+                onClick={() => playVoiceMessage(activeAudioMessage)}
+                aria-label={audioIsPlaying ? 'Pause voice message' : 'Play voice message'}
+              >
+                {audioBuffering ? (
+                  <Loader2 size={14} className="community-spin" />
+                ) : audioIsPlaying ? (
+                  <Pause size={14} fill="currentColor" />
+                ) : (
+                  <Play size={14} fill="currentColor" style={{ marginLeft: 1 }} />
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="community-mini-info"
+                onClick={() => jumpToMessage(activeAudioMessage.id)}
+                title="Jump to voice message"
+              >
+                <span className="community-mini-name">{activeAudioMessage.name || 'Student'}</span>
+                <span className="community-mini-sub">
+                  <Mic size={11} />
+                  <span>
+                    Voice · {formatAudioTime(audioCurrentTime)} / {formatAudioTime(audioDuration || activeAudioMessage.audio_duration || 0)}
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="community-mini-speed-btn"
+                onClick={cyclePlaybackSpeed}
+                title="Change playback speed"
+              >
+                {formatSpeedLabel(playbackRate)}
+              </button>
+
+              <button
+                type="button"
+                className="community-mini-close-btn"
+                onClick={stopGlobalAudio}
+                title="Close player"
+                aria-label="Stop and close audio player"
+              >
+                <X size={15} />
+              </button>
+
+              <div
+                ref={miniProgressRef}
+                className="community-mini-progress-track"
+                onClick={handleMiniScrub}
+                role="slider"
+                tabIndex={0}
+                aria-label="Mini player progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(activeAudioProgress * 100)}
+              >
+                <div
+                  className="community-mini-progress-fill"
+                  style={{ transform: `scaleX(${activeAudioProgress})` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'none' }} aria-hidden="true" />
+          )}
+
           <form
             className={`community-composer ${isScrolledFromTop ? 'is-elevated' : ''}`}
             onSubmit={sendMessage}
@@ -858,9 +1729,15 @@ export default function CommunityPage() {
                     <span>Replying to {replyingTo.name}</span>
                   </div>
                   <div className="community-reply-bar-snippet">
+                    {replyingTo.has_audio && <Mic size={12} style={{ flexShrink: 0, color: '#6366f1' }} />}
                     {replyingTo.has_image && <ImageIcon size={12} style={{ flexShrink: 0 }} />}
                     <span>
-                      {replyingTo.text || (replyingTo.has_image ? 'Photo' : 'Message')}
+                      {replyingTo.text ||
+                        (replyingTo.has_audio
+                          ? `Voice message${replyingTo.audio_duration > 0 ? ` · ${formatAudioTime(replyingTo.audio_duration)}` : ''}`
+                          : replyingTo.has_image
+                          ? 'Photo'
+                          : 'Message')}
                     </span>
                   </div>
                 </div>
@@ -877,45 +1754,87 @@ export default function CommunityPage() {
             )}
 
             <div className="community-input-row">
-              <label title="Add image" className="community-upload-btn">
-                <ImagePlus size={20} />
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/gif,image/webp,image/avif"
-                  onChange={handleImage}
-                  style={{ display: 'none' }}
+              {voiceMode !== 'idle' ? (
+                <VoiceRecorderBar
+                  mode={voiceMode}
+                  locked={voiceLocked}
+                  gestureCancelProgress={voiceCancelProgress}
+                  gestureLockProgress={voiceLockProgress}
+                  elapsedSeconds={voiceElapsed}
+                  liveLevels={voiceLiveLevels}
+                  draftUrl={voiceDraftUrl}
+                  draftSamples={voiceDraftSamples}
+                  canResume={voiceElapsed < MAX_VOICE_DURATION_SEC}
+                  uploading={voiceUploading}
+                  onCancel={cancelVoiceRecording}
+                  onPause={pauseVoiceRecording}
+                  onResume={resumeVoiceRecording}
+                  onSend={sendVoiceRecording}
                 />
-              </label>
-              <input
-                ref={inputRef}
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                onFocus={() => {
-                  updateLayoutMetricsRef.current();
-                  setTimeout(() => updateLayoutMetricsRef.current(), 180);
-                  setTimeout(() => updateLayoutMetricsRef.current(), 400);
-                }}
-                onBlur={() => {
-                  updateLayoutMetricsRef.current();
-                  setTimeout(() => updateLayoutMetricsRef.current(), 180);
-                }}
-                enterKeyHint="send"
-                autoComplete="off"
-                placeholder={
-                  replyingTo
-                    ? `Reply to ${replyingTo.name}...`
-                    : 'Write a message to the community...'
-                }
-                className="community-text-input"
-              />
-              <button
-                type="submit"
-                disabled={!canSend}
-                title="Send message"
-                className={`community-send-btn ${canSend ? 'is-ready' : ''}`}
-              >
-                {sending ? <Loader2 size={18} className="community-spin" /> : <Send size={18} />}
-              </button>
+              ) : (
+                <>
+                  <label title="Add image" className="community-upload-btn">
+                    <ImagePlus size={20} />
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/gif,image/webp,image/avif"
+                      onChange={handleImage}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                  <input
+                    ref={inputRef}
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    onFocus={() => {
+                      updateLayoutMetricsRef.current();
+                      setTimeout(() => updateLayoutMetricsRef.current(), 180);
+                      setTimeout(() => updateLayoutMetricsRef.current(), 400);
+                    }}
+                    onBlur={() => {
+                      updateLayoutMetricsRef.current();
+                      setTimeout(() => updateLayoutMetricsRef.current(), 180);
+                    }}
+                    enterKeyHint="send"
+                    autoComplete="off"
+                    placeholder={
+                      replyingTo
+                        ? `Reply to ${replyingTo.name}...`
+                        : 'Write a message or hold mic for voice...'
+                    }
+                    className="community-text-input"
+                  />
+                  {showMicButton ? (
+                    <button
+                      type="button"
+                      onPointerDown={handleMicPointerDown}
+                      onPointerMove={handleMicPointerMove}
+                      onPointerUp={handleMicPointerUp}
+                      onPointerCancel={handleMicPointerUp}
+                      onContextMenu={(e) => e.preventDefault()}
+                      title="Click to record or hold to send voice message"
+                      aria-label="Record voice message"
+                      className="community-mic-btn"
+                    >
+                      <Mic size={19} />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={!canSend || voiceUploading}
+                      title="Send message"
+                      aria-label="Send message"
+                      className={`community-send-btn ${canSend ? 'is-ready' : ''}`}
+                    >
+                      {sending || voiceUploading ? (
+                        <Loader2 size={18} className="community-spin" />
+                      ) : (
+                        <Send size={18} />
+                      )}
+                    </button>
+                  )}
+                </>
+              )}
             </div>
 
             {preview && (
@@ -1000,7 +1919,7 @@ export default function CommunityPage() {
                       )}
                       <div className="community-bubble-group">
                         <div
-                          className={`community-bubble ${mine ? 'is-mine' : 'is-other'} ${message.image_url && !message.text ? 'is-image-only' : ''} ${message.reply_to ? 'has-reply' : ''}`}
+                          className={`community-bubble ${mine ? 'is-mine' : 'is-other'} ${message.image_url && !message.text && !message.audio_url ? 'is-image-only' : ''} ${message.audio_url ? 'has-voice' : ''} ${message.reply_to ? 'has-reply' : ''}`}
                         >
                           {message.reply_to && (
                             <button
@@ -1013,15 +1932,40 @@ export default function CommunityPage() {
                                 {message.reply_to.name || 'Student'}
                               </span>
                               <span className="community-reply-quote-text">
+                                {message.reply_to.has_audio && (
+                                  <Mic size={11} style={{ flexShrink: 0 }} />
+                                )}
                                 {message.reply_to.has_image && (
                                   <ImageIcon size={11} style={{ flexShrink: 0 }} />
                                 )}
                                 <span>
                                   {message.reply_to.text ||
-                                    (message.reply_to.has_image ? 'Photo' : 'Message')}
+                                    (message.reply_to.has_audio
+                                      ? 'Voice message'
+                                      : message.reply_to.has_image
+                                      ? 'Photo'
+                                      : 'Message')}
                                 </span>
                               </span>
                             </button>
+                          )}
+                          {message.audio_url && (
+                            <div className={message.image_url || message.text ? 'community-voice-wrap' : ''}>
+                              <VoiceMessagePlayer
+                                message={message}
+                                isMine={mine}
+                                isActive={activeAudioId === msgId}
+                                isPlaying={activeAudioId === msgId && audioIsPlaying}
+                                isBuffering={activeAudioId === msgId && audioBuffering}
+                                currentTime={activeAudioId === msgId ? audioCurrentTime : 0}
+                                duration={activeAudioId === msgId ? audioDuration : Number(message.audio_duration || 0)}
+                                playbackRate={playbackRate}
+                                isHeard={mine || heardVoiceIds.has(msgId)}
+                                onTogglePlay={playVoiceMessage}
+                                onSeek={seekVoiceMessage}
+                                onCycleSpeed={cyclePlaybackSpeed}
+                              />
+                            </div>
                           )}
                           {message.image_url && (
                             <button
@@ -1156,10 +2100,13 @@ export default function CommunityPage() {
               This will permanently remove your message for everyone in the community.
             </p>
             <div className="community-modal-preview">
+              {deleteTarget.audio_url && <Mic size={13} style={{ flexShrink: 0, color: '#6366f1' }} />}
               {deleteTarget.image_url && <ImageIcon size={13} style={{ flexShrink: 0 }} />}
               <span>
                 {deleteTarget.text
                   ? deleteTarget.text.slice(0, 120)
+                  : deleteTarget.audio_url
+                  ? `Voice message${deleteTarget.audio_duration > 0 ? ` · ${formatAudioTime(deleteTarget.audio_duration)}` : ''}`
                   : deleteTarget.image_url
                   ? 'Shared image'
                   : 'Message'}
@@ -1403,8 +2350,130 @@ export default function CommunityPage() {
           min-width: 0;
           min-height: 0;
           display: grid;
-          grid-template-rows: 64px auto minmax(0, 1fr);
+          grid-template-rows: 64px auto auto minmax(0, 1fr);
           border-radius: 0 21px 21px 0;
+        }
+
+        .community-mini-player {
+          position: relative;
+          display: flex;
+          align-items: center;
+          gap: .6rem;
+          padding: .46rem .9rem .58rem;
+          background: linear-gradient(90deg, rgba(238, 242, 255, .96), rgba(245, 243, 255, .96));
+          border-bottom: 1px solid rgba(165, 180, 252, .5);
+          animation: communityReplyBarIn .2s cubic-bezier(.22, 1, .36, 1) both;
+          z-index: 22;
+        }
+
+        .community-mini-play-btn {
+          flex: 0 0 30px;
+          width: 30px;
+          height: 30px;
+          border: 0;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          background: linear-gradient(135deg, #6366f1, #7c3aed);
+          color: #ffffff;
+          cursor: pointer;
+          box-shadow: 0 4px 10px rgba(99, 102, 241, .3);
+          transition: transform .14s ease;
+        }
+
+        .community-mini-play-btn:hover {
+          transform: scale(1.06);
+        }
+
+        .community-mini-info {
+          flex: 1;
+          min-width: 0;
+          border: 0;
+          background: transparent;
+          padding: 0;
+          text-align: left;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+        }
+
+        .community-mini-name {
+          font-size: .78rem;
+          font-weight: 800;
+          color: #1e293b;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          line-height: 1.2;
+        }
+
+        .community-mini-sub {
+          display: inline-flex;
+          align-items: center;
+          gap: .26rem;
+          font-size: .69rem;
+          font-weight: 600;
+          color: #4f46e5;
+          font-variant-numeric: tabular-nums;
+          line-height: 1.25;
+        }
+
+        .community-mini-speed-btn {
+          flex-shrink: 0;
+          height: 24px;
+          padding: 0 .5rem;
+          border: 1px solid rgba(99, 102, 241, .28);
+          border-radius: 999px;
+          background: #ffffff;
+          color: #4f46e5;
+          font-size: .69rem;
+          font-weight: 800;
+          font-variant-numeric: tabular-nums;
+          cursor: pointer;
+          transition: background .15s ease, transform .12s ease;
+        }
+
+        .community-mini-speed-btn:hover {
+          background: #e0e7ff;
+          transform: scale(1.04);
+        }
+
+        .community-mini-close-btn {
+          flex: 0 0 28px;
+          width: 28px;
+          height: 28px;
+          border: 0;
+          border-radius: 999px;
+          display: grid;
+          place-items: center;
+          background: transparent;
+          color: #64748b;
+          cursor: pointer;
+          transition: background .15s ease, color .15s ease;
+        }
+
+        .community-mini-close-btn:hover {
+          background: rgba(239, 68, 68, .12);
+          color: #dc2626;
+        }
+
+        .community-mini-progress-track {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          height: 4px;
+          background: rgba(99, 102, 241, .16);
+          cursor: pointer;
+          overflow: hidden;
+        }
+
+        .community-mini-progress-fill {
+          height: 100%;
+          width: 100%;
+          transform-origin: left center;
+          background: linear-gradient(90deg, #6366f1, #8b5cf6, #0ea5e9);
+          transition: transform .08s linear;
         }
 
         .community-header {
@@ -1621,6 +2690,46 @@ export default function CommunityPage() {
 
         .community-send-btn.is-ready:active {
           transform: scale(.96);
+        }
+
+        .community-mic-btn {
+          flex: 0 0 44px;
+          height: 44px;
+          border: 1px solid rgba(99, 102, 241, .22);
+          border-radius: 13px;
+          display: grid;
+          place-items: center;
+          background: linear-gradient(135deg, #eef2ff, #ede9fe);
+          color: #4f46e5;
+          cursor: pointer;
+          touch-action: none;
+          user-select: none;
+          -webkit-user-select: none;
+          -webkit-tap-highlight-color: transparent;
+          transition: transform .18s ease, background .18s ease, color .18s ease, box-shadow .2s ease;
+        }
+
+        .community-mic-btn:hover {
+          background: linear-gradient(135deg, #6366f1, #7c3aed);
+          color: #ffffff;
+          border-color: transparent;
+          transform: translateY(-1px) scale(1.03);
+          box-shadow: 0 6px 16px rgba(99, 102, 241, .34);
+        }
+
+        .community-mic-btn:active {
+          transform: scale(.94);
+          background: linear-gradient(135deg, #ef4444, #dc2626);
+          color: #ffffff;
+          border-color: transparent;
+        }
+
+        .community-voice-wrap {
+          margin-bottom: .45rem;
+        }
+
+        .community-bubble.has-voice {
+          padding: .62rem .78rem;
         }
 
         .community-preview-bar {
@@ -2434,8 +3543,12 @@ export default function CommunityPage() {
             max-height: 100%;
             min-height: 0;
             overflow: hidden;
-            grid-template-rows: 52px auto minmax(0, 1fr);
+            grid-template-rows: 52px auto auto minmax(0, 1fr);
             border-radius: 0 !important;
+          }
+
+          .community-mini-player {
+            padding: .4rem max(.7rem, env(safe-area-inset-right)) .52rem max(.7rem, env(safe-area-inset-left));
           }
 
           .community-header {
@@ -2505,7 +3618,7 @@ export default function CommunityPage() {
 
         @media (max-width: 480px) {
           .community-chat-panel {
-            grid-template-rows: 48px auto minmax(0, 1fr);
+            grid-template-rows: 48px auto auto minmax(0, 1fr);
           }
 
           .community-header {
@@ -2532,7 +3645,8 @@ export default function CommunityPage() {
           }
 
           .community-upload-btn,
-          .community-send-btn {
+          .community-send-btn,
+          .community-mic-btn {
             flex: 0 0 40px;
             height: 40px;
             border-radius: 11px;
@@ -2649,7 +3763,8 @@ export default function CommunityPage() {
           }
 
           .community-upload-btn,
-          .community-send-btn {
+          .community-send-btn,
+          .community-mic-btn {
             flex: 0 0 38px;
             height: 38px;
           }
