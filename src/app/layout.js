@@ -2,10 +2,11 @@ import './globals.css';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import AuthGate from '../components/AuthGate';
+import HolidayBanner from '../components/HolidayBanner';
 
 export const metadata = {
-  title: 'Kolfe Study',
-  description: 'A platform for past exams, student books, and school news.',
+  title: 'Kolfe Study — 2027 Learning Portal',
+  description: 'Past exams, digital textbooks, AI study tools, and school updates for 2027.',
 };
 
 export default function RootLayout({ children }) {
@@ -16,6 +17,7 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         <AuthGate>
+          <HolidayBanner />
           <Navbar />
           {children}
           <Footer />

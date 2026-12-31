@@ -749,18 +749,56 @@ function BookCoverImage({ book }) {
   );
 }
 
+const BOOKMARK_STORAGE_KEY = 'kolfe_bookmarked_books';
+const RECENT_BOOKS_STORAGE_KEY = 'kolfe_recent_books';
+
 export default function BooksPage() {
   const [search, setSearch] = useState("");
   const [selectedGrade, setSelectedGrade] = useState("All");
   const [selectedSubject, setSelectedSubject] = useState("All");
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
+  const [sortBy, setSortBy] = useState("default"); // "default" | "title" | "pages" | "notes"
+  const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
+  const [onlyWithNotes, setOnlyWithNotes] = useState(false);
   const [activeModalBook, setActiveModalBook] = useState(null);
   const [activeNotesBook, setActiveNotesBook] = useState(null);
   const [activeVideoBook, setActiveVideoBook] = useState(null);
   const [selectedVideoUnit, setSelectedVideoUnit] = useState('1');
   const [bookmarkedIds, setBookmarkedIds] = useState([]);
+  const [recentBookIds, setRecentBookIds] = useState([]);
+
+  useEffect(() => {
+    try {
+      const savedBookmarks = JSON.parse(localStorage.getItem(BOOKMARK_STORAGE_KEY) || '[]');
+      if (Array.isArray(savedBookmarks)) setBookmarkedIds(savedBookmarks);
+      const savedRecent = JSON.parse(localStorage.getItem(RECENT_BOOKS_STORAGE_KEY) || '[]');
+      if (Array.isArray(savedRecent)) setRecentBookIds(savedRecent);
+    } catch {}
+  }, []);
+
+  const recordRecentBook = (book) => {
+    if (!book?.id) return;
+    setRecentBookIds((prev) => {
+      const next = [book.id, ...prev.filter((id) => id !== book.id)].slice(0, 4);
+      try {
+        localStorage.setItem(RECENT_BOOKS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const openBookReader = (book) => {
+    recordRecentBook(book);
+    setActiveModalBook(book);
+  };
+
+  const openBookNotes = (book) => {
+    recordRecentBook(book);
+    setActiveNotesBook(book);
+  };
 
   const openVideoLessons = (book) => {
+    recordRecentBook(book);
     setActiveVideoBook(book);
     setSelectedVideoUnit('1');
   };
@@ -771,21 +809,42 @@ export default function BooksPage() {
       )}`
     : '';
 
-  // Toggle book bookmark
+  // Toggle book bookmark (persisted)
   const toggleBookmark = (id, e) => {
     e.stopPropagation();
-    setBookmarkedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setBookmarkedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      try {
+        localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   };
 
-  // Filter books based on search, grade, and subject
+  const noteCountMap = useMemo(() => {
+    const map = {};
+    for (const note of shortNotes) {
+      const key = `${note.grade}:${note.subject}`;
+      map[key] = (map[key] || 0) + 1;
+    }
+    return map;
+  }, []);
+
+  const recentBooks = useMemo(
+    () => recentBookIds.map((id) => booksData.find((b) => b.id === id)).filter(Boolean),
+    [recentBookIds]
+  );
+
+  // Filter & sort books based on search, grade, subject, bookmarks, and notes
   const filteredBooks = useMemo(() => {
-    return booksData.filter((book) => {
+    const list = booksData.filter((book) => {
       const matchGrade =
         selectedGrade === "All" || String(book.grade) === selectedGrade;
       const matchSubject =
         selectedSubject === "All" || book.subject === selectedSubject;
+      const matchBookmark = !bookmarkedOnly || bookmarkedIds.includes(book.id);
+      const bookNotesCount = noteCountMap[`${book.grade}:${book.subject}`] || 0;
+      const matchNotes = !onlyWithNotes || bookNotesCount > 0;
       const query = search.toLowerCase().trim();
       const matchSearch =
         !query ||
@@ -794,9 +853,24 @@ export default function BooksPage() {
         book.description.toLowerCase().includes(query) ||
         `grade ${book.grade}`.includes(query);
 
-      return matchGrade && matchSubject && matchSearch;
+      return matchGrade && matchSubject && matchBookmark && matchNotes && matchSearch;
     });
-  }, [search, selectedGrade, selectedSubject]);
+
+    if (sortBy === 'title') {
+      return [...list].sort((a, b) => a.title.localeCompare(b.title));
+    }
+    if (sortBy === 'pages') {
+      return [...list].sort((a, b) => (b.pages || 0) - (a.pages || 0));
+    }
+    if (sortBy === 'notes') {
+      return [...list].sort(
+        (a, b) =>
+          (noteCountMap[`${b.grade}:${b.subject}`] || 0) -
+          (noteCountMap[`${a.grade}:${a.subject}`] || 0)
+      );
+    }
+    return list;
+  }, [search, selectedGrade, selectedSubject, bookmarkedOnly, onlyWithNotes, bookmarkedIds, noteCountMap, sortBy]);
 
   const activeBookNotes = activeNotesBook
     ? shortNotes
@@ -827,54 +901,37 @@ export default function BooksPage() {
       }}
     >
       {/* HERO SECTION */}
-      <section style={{ padding: "4rem 1.5rem 3rem", textAlign: "center" }}>
-        <div style={{ maxWidth: "1000px", margin: "0 auto" }}>
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.5rem",
-              background: "rgba(99, 102, 241, 0.15)",
-              border: "1px solid rgba(129, 140, 248, 0.3)",
-              padding: "0.4rem 1.2rem",
-              borderRadius: "999px",
-              fontSize: "0.85rem",
-              fontWeight: "700",
-              color: "#a5b4fc",
-              marginBottom: "1.25rem",
-              letterSpacing: "0.05em",
-              textTransform: "uppercase",
-            }}
-          >
-            <Sparkles size={16} style={{ color: "#818cf8" }} />
-            Official Ethiopian Curriculum Textbooks
+      <section style={{ padding: "3.25rem 1.5rem 2.75rem", textAlign: "center" }}>
+        <div style={{ maxWidth: "1020px", margin: "0 auto" }}>
+          <div className="festive-2027-pill" style={{ marginBottom: "1.1rem" }}>
+            <Sparkles size={15} />
+            🎄 Merry Christmas &amp; Happy 2027 • Study Library
           </div>
 
           <h1
             style={{
-              fontSize: "clamp(2.4rem, 5vw, 3.8rem)",
+              fontSize: "clamp(2.3rem, 5vw, 3.7rem)",
               fontWeight: "900",
               lineHeight: 1.15,
-              marginBottom: "1rem",
-              background: "linear-gradient(135deg, #ffffff 0%, #cbd5e1 60%, #818cf8 100%)",
+              marginBottom: "0.9rem",
+              background: "linear-gradient(135deg, #ffffff 0%, #fde68a 45%, #a5b4fc 100%)",
               WebkitBackgroundClip: "text",
               WebkitTextFillColor: "transparent",
             }}
           >
-            Digital Textbook Repository
+            Advanced Digital Textbook Hub
           </h1>
 
           <p
             style={{
-              fontSize: "clamp(1rem, 2vw, 1.2rem)",
-              color: "#94a3b8",
+              fontSize: "clamp(1rem, 2vw, 1.12rem)",
+              color: "#cbd5e1",
               maxWidth: "750px",
-              margin: "0 auto 2.5rem",
+              margin: "0 auto 2.25rem",
               lineHeight: 1.6,
             }}
           >
-            Instant, direct access to high school textbooks for Grade 9, Grade 10,
-            Grade 11, and Grade 12. 
+            Read Grade 9–12 Ethiopian curriculum textbooks online, explore unit short notes, watch video lessons, and bookmark your 2027 holiday study favorites.
           </p>
 
           {/* QUICK STATS CARDS */}
@@ -1212,8 +1269,75 @@ export default function BooksPage() {
               ))}
             </div>
 
-            {/* SUBJECT & VIEW MODE CONTROLS */}
-            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            {/* SUBJECT, SORT & VIEW MODE CONTROLS */}
+            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
+              {/* BOOKMARKED ONLY CHIP */}
+              <button
+                type="button"
+                onClick={() => setBookmarkedOnly((prev) => !prev)}
+                style={{
+                  background: bookmarkedOnly ? "rgba(99, 102, 241, 0.35)" : "rgba(15, 23, 42, 0.8)",
+                  color: bookmarkedOnly ? "#e0e7ff" : "#cbd5e1",
+                  border: bookmarkedOnly ? "1px solid #818cf8" : "1px solid rgba(255, 255, 255, 0.15)",
+                  borderRadius: "12px",
+                  padding: "0.58rem 0.9rem",
+                  fontSize: "0.84rem",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.4rem",
+                }}
+              >
+                <Bookmark size={14} fill={bookmarkedOnly ? "currentColor" : "none"} />
+                Saved ({bookmarkedIds.length})
+              </button>
+
+              {/* HAS SHORT NOTES CHIP */}
+              <button
+                type="button"
+                onClick={() => setOnlyWithNotes((prev) => !prev)}
+                style={{
+                  background: onlyWithNotes ? "rgba(16, 185, 129, 0.25)" : "rgba(15, 23, 42, 0.8)",
+                  color: onlyWithNotes ? "#6ee7b7" : "#cbd5e1",
+                  border: onlyWithNotes ? "1px solid #34d399" : "1px solid rgba(255, 255, 255, 0.15)",
+                  borderRadius: "12px",
+                  padding: "0.58rem 0.9rem",
+                  fontSize: "0.84rem",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.4rem",
+                }}
+              >
+                <FileText size={14} />
+                With Notes
+              </button>
+
+              {/* SORT SELECTOR */}
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                aria-label="Sort textbooks"
+                style={{
+                  background: "rgba(15, 23, 42, 0.8)",
+                  color: "#e2e8f0",
+                  border: "1px solid rgba(255, 255, 255, 0.15)",
+                  borderRadius: "12px",
+                  padding: "0.58rem 0.9rem",
+                  fontSize: "0.84rem",
+                  fontWeight: "600",
+                  outline: "none",
+                  cursor: "pointer",
+                }}
+              >
+                <option value="default" style={{ background: "#0f172a" }}>Sort: Grade</option>
+                <option value="title" style={{ background: "#0f172a" }}>Title (A–Z)</option>
+                <option value="pages" style={{ background: "#0f172a" }}>Most Pages</option>
+                <option value="notes" style={{ background: "#0f172a" }}>Most Notes</option>
+              </select>
+
               {/* SUBJECT SELECTOR */}
               <div style={{ position: "relative" }}>
                 <select
@@ -1297,11 +1421,83 @@ export default function BooksPage() {
               </div>
             </div>
           </div>
+
+          {/* SUBJECT QUICK PILLS */}
+          <div className="no-scrollbar" style={{ display: "flex", gap: "0.45rem", overflowX: "auto", marginTop: "1rem", paddingTop: "0.85rem", borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+            {subjects.map((sub) => {
+              const active = selectedSubject === sub;
+              return (
+                <button
+                  key={sub}
+                  type="button"
+                  onClick={() => setSelectedSubject(sub)}
+                  style={{
+                    padding: "0.35rem 0.9rem",
+                    borderRadius: "999px",
+                    border: active ? "1px solid #818cf8" : "1px solid rgba(255,255,255,0.1)",
+                    background: active ? "rgba(99, 102, 241, 0.25)" : "rgba(15, 23, 42, 0.55)",
+                    color: active ? "#c7d2fe" : "#94a3b8",
+                    fontSize: "0.8rem",
+                    fontWeight: active ? "700" : "500",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
+                  }}
+                >
+                  {sub === "All" ? "All Subjects" : sub}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
+      {/* RECENTLY OPENED SHELF */}
+      {recentBooks.length > 0 && (
+        <section style={{ maxWidth: "1240px", margin: "2rem auto 0", padding: "0 1.5rem" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.85rem" }}>
+            <h2 style={{ fontSize: "1.1rem", fontWeight: "800", color: "#fde68a", margin: 0, display: "flex", alignItems: "center", gap: "0.45rem" }}>
+              <Clock size={17} /> Continue Studying
+            </h2>
+            <span style={{ fontSize: "0.8rem", color: "#94a3b8" }}>Recently opened textbooks</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(235px, 1fr))", gap: "0.9rem" }}>
+            {recentBooks.map((book) => (
+              <button
+                key={`recent-${book.id}`}
+                type="button"
+                onClick={() => openBookReader(book)}
+                style={{
+                  textAlign: "left",
+                  padding: "0.85rem 1rem",
+                  borderRadius: "14px",
+                  background: "rgba(30, 41, 59, 0.78)",
+                  border: "1px solid rgba(254, 240, 138, 0.25)",
+                  color: "#f8fafc",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "0.75rem",
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: "0.72rem", fontWeight: "800", color: "#a5b4fc", textTransform: "uppercase" }}>
+                    Grade {book.grade} · {book.subject}
+                  </div>
+                  <div style={{ fontSize: "0.88rem", fontWeight: "700", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {book.title}
+                  </div>
+                </div>
+                <ChevronRight size={17} style={{ color: "#fde68a", flexShrink: 0 }} />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* MAIN TEXTBOOKS GRID / LIST SECTION */}
-      <section style={{ maxWidth: "1240px", margin: "3rem auto 0", padding: "0 1.5rem" }}>
+      <section style={{ maxWidth: "1240px", margin: "2.25rem auto 0", padding: "0 1.5rem" }}>
         {/* RESULTS HEADER */}
         <div
           style={{
@@ -1322,12 +1518,15 @@ export default function BooksPage() {
             </p>
           </div>
 
-          {(search || selectedGrade !== "All" || selectedSubject !== "All") && (
+          {(search || selectedGrade !== "All" || selectedSubject !== "All" || bookmarkedOnly || onlyWithNotes || sortBy !== "default") && (
             <button
               onClick={() => {
                 setSearch("");
                 setSelectedGrade("All");
                 setSelectedSubject("All");
+                setBookmarkedOnly(false);
+                setOnlyWithNotes(false);
+                setSortBy("default");
               }}
               style={{
                 background: "rgba(255,255,255,0.08)",
@@ -1417,7 +1616,7 @@ export default function BooksPage() {
               return (
                 <div
                   key={book.id}
-                  className="group"
+                  className="group book-card-anim"
                   style={{
                     background: "rgba(30, 41, 59, 0.75)",
                     backdropFilter: "blur(12px)",
@@ -1580,7 +1779,7 @@ export default function BooksPage() {
                       }}
                     >
                       <button
-                        onClick={() => setActiveModalBook(book)}
+                        onClick={() => openBookReader(book)}
                         style={{
                           background: "rgba(99, 102, 241, 0.15)",
                           border: "1px solid rgba(129, 140, 248, 0.3)",
@@ -1634,7 +1833,7 @@ export default function BooksPage() {
                       </a>
 
                       <button
-                        onClick={() => setActiveNotesBook(book)}
+                        onClick={() => openBookNotes(book)}
                         style={{
                           gridColumn: "1 / -1",
                           background: "linear-gradient(135deg, #0f766e, #059669)",
@@ -1701,6 +1900,7 @@ export default function BooksPage() {
               return (
                 <div
                   key={book.id}
+                  className="book-card-anim"
                   style={{
                     background: "rgba(30, 41, 59, 0.75)",
                     backdropFilter: "blur(12px)",
@@ -1831,7 +2031,7 @@ export default function BooksPage() {
                     </button>
 
                     <button
-                      onClick={() => setActiveModalBook(book)}
+                      onClick={() => openBookReader(book)}
                       style={{
                         background: "rgba(99, 102, 241, 0.15)",
                         border: "1px solid rgba(129, 140, 248, 0.3)",
@@ -1850,7 +2050,7 @@ export default function BooksPage() {
                     </button>
 
                     <button
-                      onClick={() => setActiveNotesBook(book)}
+                      onClick={() => openBookNotes(book)}
                       style={{
                         background: "linear-gradient(135deg, #0f766e, #059669)",
                         border: "1px solid rgba(110, 231, 183, 0.35)",

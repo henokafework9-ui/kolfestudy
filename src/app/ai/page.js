@@ -62,6 +62,36 @@ export default function AIPage() {
         <section style={{ marginTop: '1rem' }}>
           <div
             style={{
+              marginBottom: '1.75rem',
+              padding: '2rem',
+              borderRadius: '24px',
+              background: 'radial-gradient(circle at 12% 20%, rgba(16, 185, 129, 0.24), transparent 38%), radial-gradient(circle at 88% 20%, rgba(239, 68, 68, 0.22), transparent 36%), rgba(15, 23, 42, 0.78)',
+              border: '1px solid rgba(254, 240, 138, 0.28)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '1.25rem',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <span className="festive-2027-pill" style={{ marginBottom: '0.75rem' }}>
+                🎄 Merry Christmas &amp; Happy 2027
+              </span>
+              <h1 style={{ margin: '0.25rem 0 0.4rem', fontSize: 'clamp(1.75rem, 3.8vw, 2.5rem)', color: '#ffffff' }}>
+                2027 AI Study Assistant Hub
+              </h1>
+              <p style={{ margin: 0, color: '#cbd5e1', maxWidth: '620px' }}>
+                Enjoy your Christmas holiday revision and prepare for 2027 exams with trusted free AI study tools.
+              </p>
+            </div>
+            <div style={{ padding: '0.75rem 1.1rem', borderRadius: '14px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', color: '#fde68a', fontWeight: 700, fontSize: '0.88rem' }}>
+              ✨ Free 24/7 Homework &amp; Exam Help
+            </div>
+          </div>
+
+          <div
+            style={{
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
@@ -70,7 +100,7 @@ export default function AIPage() {
               flexWrap: 'wrap',
             }}
           >
-            <h2 style={{ margin: 0, fontSize: '1.6rem', color: '#f8fafc' }}>AI study tools</h2>
+            <h2 style={{ margin: 0, fontSize: '1.4rem', color: '#f8fafc' }}>Choose an AI tool</h2>
             <div style={{ color: '#94a3b8', fontSize: '0.9rem' }}>Free tools for learning and revision</div>
           </div>
 

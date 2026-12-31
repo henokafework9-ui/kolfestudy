@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { 
   Menu, 
   X, 
@@ -16,13 +16,36 @@ import {
   Sparkles,
   Trophy,
   ChevronRight,
-  MessageCircle
+  MessageCircle,
+  LogOut
 } from 'lucide-react';
+import { SESSION_CHANGED_EVENT, clearStoredSession, readStoredSession } from '@/lib/authSession';
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [session, setSession] = useState(null);
   const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    const syncSession = () => {
+      setSession(readStoredSession());
+    };
+    syncSession();
+    window.addEventListener(SESSION_CHANGED_EVENT, syncSession);
+    window.addEventListener('storage', syncSession);
+    return () => {
+      window.removeEventListener(SESSION_CHANGED_EVENT, syncSession);
+      window.removeEventListener('storage', syncSession);
+    };
+  }, []);
+
+  const handleLogout = () => {
+    setIsOpen(false);
+    clearStoredSession();
+    router.replace('/pro-login');
+  };
 
   // Close menu on route change
   useEffect(() => {
@@ -163,27 +186,53 @@ export default function Navbar() {
               );
             })}
 
-            {/* Admin Portal and Log in  Button */}
-             <Link 
-              href="/pro-login" 
-              style={{ 
-                padding: '0.5rem 1.1rem', 
-                fontSize: '0.92rem', 
-                borderRadius: '12px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                color: '#0b1220',
-                fontWeight: 800,
-                background: 'linear-gradient(90deg, #fef08a, #f97316)',
-                boxShadow: '0 8px 20px rgba(249,115,22,0.18)',
-                transform: 'translateZ(0)',
-                textDecoration: 'none'
-              }}
-            >
-              <ShieldCheck size={18} />
-              <span>Log in</span>
-            </Link>
+            {/* Admin Portal and Log in / Log out Button */}
+            {session?.accessActive ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                title={`Signed in as ${session.account?.full_name || session.account?.email || 'Student'}`}
+                style={{ 
+                  padding: '0.5rem 1.05rem', 
+                  fontSize: '0.9rem', 
+                  borderRadius: '12px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  color: '#991b1b',
+                  fontWeight: 800,
+                  background: '#fee2e2',
+                  border: '1px solid #fecaca',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                <LogOut size={16} />
+                <span>Log out</span>
+              </button>
+            ) : (
+              <Link 
+                href="/pro-login" 
+                style={{ 
+                  padding: '0.5rem 1.1rem', 
+                  fontSize: '0.92rem', 
+                  borderRadius: '12px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  color: '#0b1220',
+                  fontWeight: 800,
+                  background: 'linear-gradient(90deg, #fef08a, #f97316)',
+                  boxShadow: '0 8px 20px rgba(249,115,22,0.18)',
+                  transform: 'translateZ(0)',
+                  textDecoration: 'none'
+                }}
+              >
+                <ShieldCheck size={18} />
+                <span>Log in</span>
+              </Link>
+            )}
             <Link 
               href="/admin" 
               className="btn-primary nav-admin-btn"
@@ -328,28 +377,59 @@ export default function Navbar() {
 
         {/* Bottom Action in Drawer */}
         <div style={{ marginTop: '2rem', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-          <Link
-            href="/pro-login"
-            onClick={() => setIsOpen(false)}
-            style={{
-              width: '100%',
-              justifyContent: 'center',
-              padding: '0.85rem',
-              fontSize: '0.95rem',
-              borderRadius: '12px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.6rem',
-              background: 'linear-gradient(90deg, #fef08a, #fb923c)',
-              color: '#0b1220',
-              fontWeight: 800,
-              boxShadow: '0 8px 24px rgba(251,146,60,0.12)',
-              textDecoration: 'none',
-            }}
-          >
-            <ShieldCheck size={18} />
-            <span>Log in</span>
-          </Link>
+          {session?.accessActive ? (
+            <>
+              <div style={{ marginBottom: '0.6rem', padding: '0.6rem 0.85rem', borderRadius: '10px', background: 'rgba(255,255,255,0.08)', fontSize: '0.82rem', color: '#e2e8f0', textAlign: 'center' }}>
+                Signed in as <strong style={{ color: '#fde68a' }}>{session.account?.full_name || session.account?.email || 'Student'}</strong>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                style={{
+                  width: '100%',
+                  justifyContent: 'center',
+                  padding: '0.85rem',
+                  fontSize: '0.95rem',
+                  borderRadius: '12px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.6rem',
+                  background: '#ef4444',
+                  border: 'none',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
+              >
+                <LogOut size={18} />
+                <span>Log out</span>
+              </button>
+            </>
+          ) : (
+            <Link
+              href="/pro-login"
+              onClick={() => setIsOpen(false)}
+              style={{
+                width: '100%',
+                justifyContent: 'center',
+                padding: '0.85rem',
+                fontSize: '0.95rem',
+                borderRadius: '12px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.6rem',
+                background: 'linear-gradient(90deg, #fef08a, #fb923c)',
+                color: '#0b1220',
+                fontWeight: 800,
+                boxShadow: '0 8px 24px rgba(251,146,60,0.12)',
+                textDecoration: 'none',
+              }}
+            >
+              <ShieldCheck size={18} />
+              <span>Log in</span>
+            </Link>
+          )}
 
           <div style={{ height: '0.6rem' }} />
 

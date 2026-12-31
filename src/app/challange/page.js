@@ -181,7 +181,10 @@ export default function ChallengePage() {
   return (
     <main style={{ maxWidth: '1100px', margin: '0 auto', padding: '2rem 1.25rem 4rem' }}>
       <header style={{ textAlign: 'center', marginBottom: '2rem' }}>
-        <p style={{ color: '#4f46e5', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', margin: '0 0 0.75rem' }}>Student challenge</p>
+        <div style={{ marginBottom: '0.85rem' }}>
+          <span className="festive-2027-pill light">🎄 Christmas Holiday &amp; 2027 Challenge</span>
+        </div>
+        <p style={{ color: '#4f46e5', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', margin: '0 0 0.55rem' }}>Student challenge</p>
         <h1 style={{ color: '#111827', fontSize: 'clamp(2rem, 4vw, 3rem)', margin: 0 }}>10 Questions • 10 Minutes</h1>
       </header>
 

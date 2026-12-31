@@ -64,9 +64,10 @@ export default function Contact() {
   return (
     <main className="container" style={{ paddingTop: '2rem' }}>
       <div className="page-header">
+        <span className="festive-2027-pill light" style={{ marginBottom: '0.85rem' }}>🎄 Christmas Holiday &amp; 2027 Support</span>
         <h1>Contact Us</h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '1.1rem' }}>
-          Have questions or need assistance? We're here to help!
+          Have questions or need assistance this holiday season? We&apos;re here to help!
         </p>
       </div>
 

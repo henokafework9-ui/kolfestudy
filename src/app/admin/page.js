@@ -92,7 +92,12 @@ export default function AdminPage() {
 
   const filteredAccounts = useMemo(() => {
     if (activeTab !== 'accounts') return items;
-    if (accountFilter === 'pending') return items.filter((a) => !a.is_active);
+    if (accountFilter === 'pending') {
+      return items.filter((a) => !a.is_active && String(a.subscription?.status || '').toLowerCase() !== 'revoked');
+    }
+    if (accountFilter === 'revoked') {
+      return items.filter((a) => !a.is_active && String(a.subscription?.status || '').toLowerCase() === 'revoked');
+    }
     if (accountFilter === 'active') return items.filter((a) => a.is_active);
     return items;
   }, [items, activeTab, accountFilter]);
@@ -675,14 +680,20 @@ function AccountsPanel({ accounts, pendingCount, loading, accountFilter, setAcco
       </div>
 
       <div className="admin-filter-bar">
-        {['all', 'pending', 'active'].map((f) => (
+        {['all', 'pending', 'active', 'revoked'].map((f) => (
           <button
             key={f}
             type="button"
             className={`admin-filter-btn${accountFilter === f ? ' active' : ''}`}
             onClick={() => setAccountFilter(f)}
           >
-            {f === 'all' ? 'All Accounts' : f === 'pending' ? 'Pending Approval' : 'Active'}
+            {f === 'all'
+              ? 'All Accounts'
+              : f === 'pending'
+                ? 'Pending Approval'
+                : f === 'revoked'
+                  ? 'Revoked'
+                  : 'Active'}
           </button>
         ))}
       </div>
@@ -695,6 +706,8 @@ function AccountsPanel({ accounts, pendingCount, loading, accountFilter, setAcco
         <div className="admin-item-list">
           {accounts.map((account) => {
             const sub = account.subscription;
+            const subStatus = String(sub?.status || '').toLowerCase();
+            const isRevoked = !account.is_active && subStatus === 'revoked';
             const isPending = !account.is_active;
             const loadingKey = actionLoading?.includes(account.id);
 
@@ -704,8 +717,8 @@ function AccountsPanel({ accounts, pendingCount, loading, accountFilter, setAcco
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
                       <strong style={{ fontSize: '1rem' }}>{account.full_name || 'Unknown'}</strong>
-                      <span className={`admin-badge ${isPending ? 'pending' : 'active'}`}>
-                        {isPending ? 'Pending' : 'Active'}
+                      <span className={`admin-badge ${isRevoked ? 'inactive' : isPending ? 'pending' : 'active'}`}>
+                        {isRevoked ? 'Revoked' : isPending ? 'Pending' : 'Active'}
                       </span>
                     </div>
                     <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>{account.email}</p>
@@ -747,7 +760,7 @@ function AccountsPanel({ accounts, pendingCount, loading, accountFilter, setAcco
                       <span><strong>Txn:</strong> {sub.transaction_number || '—'}</span>
                       <span>
                         <strong>Status:</strong>{' '}
-                        <span className={`admin-badge ${sub.status === 'approved' || sub.status === 'paid' ? 'active' : 'pending'}`}>
+                        <span className={`admin-badge ${subStatus === 'approved' || subStatus === 'paid' ? 'active' : subStatus === 'revoked' ? 'inactive' : 'pending'}`}>
                           {sub.status}
                         </span>
                       </span>

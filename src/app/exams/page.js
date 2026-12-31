@@ -15,7 +15,13 @@ import {
   X,
   Eye,
   CheckCircle2,
-  Share2
+  Share2,
+  Bookmark,
+  Check,
+  Clock,
+  Play,
+  Pause,
+  RotateCw
 } from 'lucide-react';
 import PDFViewer from '../../components/PDFViewer';
 
@@ -209,7 +215,15 @@ const defaultExams = [
 const subjectsList = ['All','Model', 'Mathematics', 'Chemistry', 'Physics', 'Biology', 'English', 'History', 'Economics', 'Geography', 'Aptitude', 'Civics', 'Social Sciences'];
 const gradesList = ['All', 9, 10, 11, 12];
 const citiesList = ['All', 'Addis Ababa', 'Hawassa'];
+const SAVED_EXAMS_KEY = 'kolfe_saved_exams';
+const COMPLETED_EXAMS_KEY = 'kolfe_completed_exams';
 
+function formatCountdown(seconds) {
+  const safe = Math.max(0, Number(seconds) || 0);
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
 
 export default function ExamsPage() {
   const [exams, setExams] = useState([]);
@@ -219,9 +233,26 @@ export default function ExamsPage() {
   const [selectedSubject, setSelectedSubject] = useState('All');
   const [selectedGrade, setSelectedGrade] = useState('All');
   const [selectedCity, setSelectedCity] = useState('All');
+  const [paperTypeFilter, setPaperTypeFilter] = useState('all'); // 'all' | 'questions' | 'answers' | 'model'
+  const [sortBy, setSortBy] = useState('default'); // 'default' | 'title' | 'subject'
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [savedExamIds, setSavedExamIds] = useState([]);
+  const [completedExamIds, setCompletedExamIds] = useState([]);
   const [previewFile, setPreviewFile] = useState(null);
 
+  // Built-in practice timer inside exam preview modal
+  const [timerMinutes, setTimerMinutes] = useState(30);
+  const [timerSecondsLeft, setTimerSecondsLeft] = useState(30 * 60);
+  const [timerRunning, setTimerRunning] = useState(false);
+
   useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVED_EXAMS_KEY) || '[]');
+      if (Array.isArray(saved)) setSavedExamIds(saved.map(String));
+      const completed = JSON.parse(localStorage.getItem(COMPLETED_EXAMS_KEY) || '[]');
+      if (Array.isArray(completed)) setCompletedExamIds(completed.map(String));
+    } catch {}
+
     fetch('/api/exams')
       .then((res) => res.json())
       .then((data) => {
@@ -242,15 +273,68 @@ export default function ExamsPage() {
       });
   }, []);
 
+  useEffect(() => {
+    if (!timerRunning || !previewFile) return;
+    const id = window.setInterval(() => {
+      setTimerSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setTimerRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning, previewFile]);
+
   const handleExamAccessRequest = (exam) => {
     setPreviewFile(exam);
+    setTimerRunning(false);
+    setTimerSecondsLeft(timerMinutes * 60);
   };
 
-  // No per-exam payment flow required.
+  const selectTimerPreset = (mins) => {
+    setTimerMinutes(mins);
+    setTimerSecondsLeft(mins * 60);
+    setTimerRunning(false);
+  };
 
-  // Filter exams by activeTab (school / national / all), search query, and subject
+  const toggleSaveExam = (id) => {
+    const strId = String(id);
+    setSavedExamIds((prev) => {
+      const next = prev.includes(strId) ? prev.filter((item) => item !== strId) : [...prev, strId];
+      try {
+        localStorage.setItem(SAVED_EXAMS_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const toggleCompleteExam = (id) => {
+    const strId = String(id);
+    setCompletedExamIds((prev) => {
+      const next = prev.includes(strId) ? prev.filter((item) => item !== strId) : [...prev, strId];
+      try {
+        localStorage.setItem(COMPLETED_EXAMS_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const resetAllFilters = () => {
+    setSearch('');
+    setActiveTab('all');
+    setSelectedSubject('All');
+    setSelectedGrade('All');
+    setSelectedCity('All');
+    setPaperTypeFilter('all');
+    setSortBy('default');
+    setSavedOnly(false);
+  };
+
+  // Filter exams by activeTab, search, subject, grade, city, paperType, and saved status
   const filteredExams = useMemo(() => {
-    return exams.filter((exam) => {
+    const filtered = exams.filter((exam) => {
       const matchesCategory =
         activeTab === 'all' ||
         (activeTab === 'school' && exam.category !== 'national') ||
@@ -258,7 +342,7 @@ export default function ExamsPage() {
 
       const matchesSubject =
         selectedSubject === 'All' ||
-        exam.category === 'model' && selectedSubject === 'Model' ||
+        (exam.category === 'model' && selectedSubject === 'Model') ||
         (exam.subject && exam.subject.toLowerCase() === selectedSubject.toLowerCase());
 
       const examGrade = exam.grade ? String(exam.grade) : (exam.category === 'national' ? '12' : null);
@@ -270,6 +354,18 @@ export default function ExamsPage() {
         selectedCity === 'All' ||
         examCity.toLowerCase().includes(selectedCity.toLowerCase());
 
+      const titleLower = String(exam.title || '').toLowerCase();
+      const descLower = String(exam.description || '').toLowerCase();
+      const isAnswerPaper = titleLower.includes('answer') || descLower.includes('answer key');
+      const isModelPaper = exam.category === 'model' || titleLower.includes('model');
+      const matchesPaperType =
+        paperTypeFilter === 'all' ||
+        (paperTypeFilter === 'answers' && isAnswerPaper) ||
+        (paperTypeFilter === 'model' && isModelPaper) ||
+        (paperTypeFilter === 'questions' && !isAnswerPaper);
+
+      const matchesSaved = !savedOnly || savedExamIds.includes(String(exam.id));
+
       const query = search.toLowerCase().trim();
       const matchesSearch =
         !query ||
@@ -279,9 +375,17 @@ export default function ExamsPage() {
         examCity.toLowerCase().includes(query) ||
         examGrade?.includes(query);
 
-      return matchesCategory && matchesSubject && matchesGrade && matchesCity && matchesSearch;
+      return matchesCategory && matchesSubject && matchesGrade && matchesCity && matchesPaperType && matchesSaved && matchesSearch;
     });
-  }, [exams, activeTab, selectedSubject, selectedGrade, selectedCity, search]);
+
+    if (sortBy === 'title') {
+      return [...filtered].sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+    }
+    if (sortBy === 'subject') {
+      return [...filtered].sort((a, b) => String(a.subject || '').localeCompare(String(b.subject || '')));
+    }
+    return filtered;
+  }, [exams, activeTab, selectedSubject, selectedGrade, selectedCity, paperTypeFilter, savedOnly, savedExamIds, search, sortBy]);
 
   // Separate lists for split view when 'all' is active
   const schoolExams = useMemo(
@@ -303,55 +407,79 @@ export default function ExamsPage() {
       }}
     >
       {/* HERO HEADER */}
-      <section style={{ padding: '4rem 1.5rem 2.5rem', textAlign: 'center' }}>
-        <div style={{ maxWidth: '950px', margin: '0 auto' }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              background: 'rgba(99, 102, 241, 0.15)',
-              border: '1px solid rgba(129, 140, 248, 0.3)',
-              padding: '0.4rem 1.25rem',
-              borderRadius: '999px',
-              fontSize: '0.85rem',
-              fontWeight: '700',
-              color: '#a5b4fc',
-              marginBottom: '1.25rem',
-              letterSpacing: '0.05em',
-              textTransform: 'uppercase',
-            }}
-          >
-            <Sparkles size={16} style={{ color: '#818cf8' }} />
-            Academic Assessment & Exam Preparation
+      <section style={{ padding: '3.25rem 1.5rem 2.25rem', textAlign: 'center' }}>
+        <div style={{ maxWidth: '1020px', margin: '0 auto' }}>
+          <div className="festive-2027-pill" style={{ marginBottom: '1.1rem' }}>
+            <Sparkles size={15} />
+            🎄 Merry Christmas &amp; Happy 2027 • Exam Prep Hub
           </div>
 
           <h1
             style={{
-              fontSize: 'clamp(2.4rem, 5vw, 3.8rem)',
+              fontSize: 'clamp(2.3rem, 5vw, 3.7rem)',
               fontWeight: '900',
               lineHeight: 1.15,
-              marginBottom: '1rem',
-              background: 'linear-gradient(135deg, #ffffff 0%, #cbd5e1 60%, #818cf8 100%)',
+              marginBottom: '0.9rem',
+              background: 'linear-gradient(135deg, #ffffff 0%, #fde68a 45%, #a5b4fc 100%)',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
             }}
           >
-            Past Examinations Portal
+            Advanced Past Examinations Portal
           </h1>
 
           <p
             style={{
-              fontSize: '1.1rem',
-              color: '#94a3b8',
+              fontSize: '1.06rem',
+              color: '#cbd5e1',
               maxWidth: '720px',
-              margin: '0 auto 2.5rem',
+              margin: '0 auto 1.75rem',
               lineHeight: 1.6,
             }}
           >
-            Access school model examinations and official Ethiopian National Entrance Exams (EUEE)
-            to prepare effectively for your upcoming assessments.
+            Prepare for 2027 exams with school models, Ethiopian National Entrance Exams (EUEE), built-in practice timer, and progress tracking.
           </p>
+
+          {/* Readiness Progress + Quick Stat Strip */}
+          <div
+            style={{
+              maxWidth: '880px',
+              margin: '0 auto 1.85rem',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+              gap: '0.85rem',
+            }}
+          >
+            <div style={{ background: 'rgba(30, 41, 59, 0.72)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '16px', padding: '0.95rem 1rem', textAlign: 'left' }}>
+              <div style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>Total Papers</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#ffffff' }}>{exams.length}</div>
+            </div>
+            <div style={{ background: 'rgba(30, 41, 59, 0.72)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: '16px', padding: '0.95rem 1rem', textAlign: 'left' }}>
+              <div style={{ fontSize: '0.75rem', color: '#fde68a', fontWeight: 700, textTransform: 'uppercase' }}>National (EUEE)</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#fef08a' }}>{exams.filter((e) => e.category === 'national').length}</div>
+            </div>
+            <div style={{ background: 'rgba(30, 41, 59, 0.72)', border: '1px solid rgba(99,102,241,0.35)', borderRadius: '16px', padding: '0.95rem 1rem', textAlign: 'left' }}>
+              <div style={{ fontSize: '0.75rem', color: '#a5b4fc', fontWeight: 700, textTransform: 'uppercase' }}>Saved Papers</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#e0e7ff' }}>{savedExamIds.length}</div>
+            </div>
+            <div style={{ background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(52, 211, 153, 0.35)', borderRadius: '16px', padding: '0.95rem 1rem', textAlign: 'left' }}>
+              <div style={{ fontSize: '0.75rem', color: '#6ee7b7', fontWeight: 700, textTransform: 'uppercase' }}>Practiced</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#ecfdf5' }}>
+                {completedExamIds.length} <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#a7f3d0' }}>/ {exams.length || 0}</span>
+              </div>
+              <div style={{ marginTop: '0.35rem', height: '5px', borderRadius: '999px', background: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${exams.length ? Math.min(100, Math.round((completedExamIds.length / exams.length) * 100)) : 0}%`,
+                    background: 'linear-gradient(90deg, #34d399, #10b981)',
+                    borderRadius: '999px',
+                    transition: 'width 0.3s ease',
+                  }}
+                />
+              </div>
+            </div>
+          </div>
 
           {/* MAIN CATEGORY TAB SWITCHER */}
           <div className="exam-tabs-wrapper">
@@ -408,7 +536,7 @@ export default function ExamsPage() {
             gap: '1rem',
           }}
         >
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap', alignItems: 'center' }}>
             {/* Search Input */}
             <div
               style={{
@@ -430,12 +558,12 @@ export default function ExamsPage() {
               />
               <input
                 type="text"
-                placeholder="Search exam title, subject, or year (e.g. 2016 E.C., Biology, Physics)..."
+                placeholder="Search exam title, subject, or year (e.g. 2018 E.C., Biology, Physics)..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '0.85rem 1rem 0.85rem 3rem',
+                  padding: '0.85rem 2.75rem 0.85rem 3rem',
                   borderRadius: '12px',
                   border: '1px solid rgba(255, 255, 255, 0.15)',
                   background: 'rgba(15, 23, 42, 0.7)',
@@ -447,6 +575,7 @@ export default function ExamsPage() {
               {search && (
                 <button
                   onClick={() => setSearch('')}
+                  aria-label="Clear exam search"
                   style={{
                     position: 'absolute',
                     right: '1rem',
@@ -460,11 +589,55 @@ export default function ExamsPage() {
                 </button>
               )}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setSavedOnly((prev) => !prev)}
+              style={{
+                padding: '0.78rem 1rem',
+                borderRadius: '12px',
+                border: savedOnly ? '1px solid #818cf8' : '1px solid rgba(255,255,255,0.15)',
+                background: savedOnly ? 'rgba(99, 102, 241, 0.3)' : 'rgba(15, 23, 42, 0.7)',
+                color: savedOnly ? '#e0e7ff' : '#cbd5e1',
+                fontWeight: 700,
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <Bookmark size={16} fill={savedOnly ? 'currentColor' : 'none'} />
+              Saved ({savedExamIds.length})
+            </button>
+
+            {(search || activeTab !== 'all' || selectedSubject !== 'All' || selectedGrade !== 'All' || selectedCity !== 'All' || paperTypeFilter !== 'all' || sortBy !== 'default' || savedOnly) && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                style={{
+                  padding: '0.78rem 1rem',
+                  borderRadius: '12px',
+                  border: '1px solid rgba(248, 113, 113, 0.35)',
+                  background: 'rgba(239, 68, 68, 0.14)',
+                  color: '#fecaca',
+                  fontWeight: 700,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                }}
+              >
+                <X size={15} /> Reset
+              </button>
+            )}
           </div>
 
           {/* Subject Pills */}
           <div className="no-scrollbar" style={{ display: 'flex', gap: '0.5rem', overflowX: 'auto', paddingTop: '0.25rem' }}>
-            <span style={{ fontSize: '0.85rem', color: '#64748b', alignSelf: 'center', fontWeight: 600, paddingRight: '0.5rem', shrink: 0 }}>
+            <span style={{ fontSize: '0.85rem', color: '#64748b', alignSelf: 'center', fontWeight: 600, paddingRight: '0.5rem', flexShrink: 0 }}>
               Subject:
             </span>
             {subjectsList.map((subj) => (
@@ -490,12 +663,12 @@ export default function ExamsPage() {
             ))}
           </div>
 
-          {/* Grade and City Filters (Newly Added) */}
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+          {/* Grade, City, Paper Type & Sort Filters */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.85rem' }}>
             {/* Grade Filter */}
-            <div style={{ flex: 1, minWidth: '180px' }}>
-              <label style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '0.5rem', display: 'block' }}>
-                Grade:
+            <div>
+              <label style={{ fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.4rem', display: 'block', fontWeight: 600 }}>
+                Grade
               </label>
               <select
                 value={selectedGrade}
@@ -517,16 +690,16 @@ export default function ExamsPage() {
                 }}
               >
                 {gradesList.map((grade) => (
-                  <option key={grade} value={grade}>
-                    {grade}
+                  <option key={grade} value={grade} style={{ background: '#0f172a' }}>
+                    {grade === 'All' ? 'All Grades' : `Grade ${grade}`}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div style={{ flex: 1, minWidth: '180px' }}>
-              <label style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '0.5rem', display: 'block' }}>
-                City:
+            <div>
+              <label style={{ fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.4rem', display: 'block', fontWeight: 600 }}>
+                City / Region
               </label>
               <select
                 value={selectedCity}
@@ -548,10 +721,69 @@ export default function ExamsPage() {
                 }}
               >
                 {citiesList.map((city) => (
-                  <option key={city} value={city}>
-                    {city}
+                  <option key={city} value={city} style={{ background: '#0f172a' }}>
+                    {city === 'All' ? 'All Locations' : city}
                   </option>
                 ))}
+              </select>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.4rem', display: 'block', fontWeight: 600 }}>
+                Paper Type
+              </label>
+              <select
+                value={paperTypeFilter}
+                onChange={(e) => setPaperTypeFilter(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 1rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  background: 'rgba(15, 23, 42, 0.7)',
+                  color: '#f8fafc',
+                  fontSize: '0.85rem',
+                  appearance: 'none',
+                  backgroundImage: 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2394a3b8\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6 9l6 6 6-6\'/%3E%3C/svg%3E")',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundPosition: 'right 0.7rem center',
+                  backgroundSize: '1.2rem',
+                  outline: 'none',
+                }}
+              >
+                <option value="all" style={{ background: '#0f172a' }}>All Paper Types</option>
+                <option value="questions" style={{ background: '#0f172a' }}>Question Papers</option>
+                <option value="answers" style={{ background: '#0f172a' }}>Answer Keys</option>
+                <option value="model" style={{ background: '#0f172a' }}>Model Exams</option>
+              </select>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.4rem', display: 'block', fontWeight: 600 }}>
+                Sort By
+              </label>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 1rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  background: 'rgba(15, 23, 42, 0.7)',
+                  color: '#f8fafc',
+                  fontSize: '0.85rem',
+                  appearance: 'none',
+                  backgroundImage: 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2394a3b8\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6 9l6 6 6-6\'/%3E%3C/svg%3E")',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundPosition: 'right 0.7rem center',
+                  backgroundSize: '1.2rem',
+                  outline: 'none',
+                }}
+              >
+                <option value="default" style={{ background: '#0f172a' }}>Recommended Order</option>
+                <option value="title" style={{ background: '#0f172a' }}>Title (A–Z)</option>
+                <option value="subject" style={{ background: '#0f172a' }}>Subject (A–Z)</option>
               </select>
             </div>
           </div>
@@ -659,6 +891,10 @@ export default function ExamsPage() {
                             key={exam.id}
                             exam={exam}
                             isNational={exam.category === 'national'}
+                            isSaved={savedExamIds.includes(String(exam.id))}
+                            isCompleted={completedExamIds.includes(String(exam.id))}
+                            onToggleSave={() => toggleSaveExam(exam.id)}
+                            onToggleComplete={() => toggleCompleteExam(exam.id)}
                             onPreview={handleExamAccessRequest}
                             onDownload={handleExamAccessRequest}
                           />
@@ -728,7 +964,17 @@ export default function ExamsPage() {
               ) : (
                 <div className="exam-cards-grid">
                   {nationalExams.map((exam) => (
-                    <ExamCard key={exam.id} exam={exam} isNational onPreview={setPreviewFile} onDownload={setPreviewFile} />
+                    <ExamCard
+                      key={exam.id}
+                      exam={exam}
+                      isNational
+                      isSaved={savedExamIds.includes(String(exam.id))}
+                      isCompleted={completedExamIds.includes(String(exam.id))}
+                      onToggleSave={() => toggleSaveExam(exam.id)}
+                      onToggleComplete={() => toggleCompleteExam(exam.id)}
+                      onPreview={handleExamAccessRequest}
+                      onDownload={handleExamAccessRequest}
+                    />
                   ))}
                 </div>
               )}
@@ -742,6 +988,10 @@ export default function ExamsPage() {
                 key={exam.id}
                 exam={exam}
                 isNational={exam.category === 'national'}
+                isSaved={savedExamIds.includes(String(exam.id))}
+                isCompleted={completedExamIds.includes(String(exam.id))}
+                onToggleSave={() => toggleSaveExam(exam.id)}
+                onToggleComplete={() => toggleCompleteExam(exam.id)}
                 onPreview={handleExamAccessRequest}
                 onDownload={handleExamAccessRequest}
               />
@@ -752,19 +1002,25 @@ export default function ExamsPage() {
 
       {/* per-exam payment removed; exams are free to access */}
 
-      {/* PDF PREVIEW MODAL */}
+      {/* PDF PREVIEW MODAL WITH PRACTICE TIMER */}
       {previewFile && (
-        <div className="exam-modal-backdrop" onClick={() => setPreviewFile(null)}>
+        <div
+          className="exam-modal-backdrop"
+          onClick={() => {
+            setTimerRunning(false);
+            setPreviewFile(null);
+          }}
+        >
           <div
             className="exam-modal-box"
             onClick={(e) => e.stopPropagation()}
             style={{
               width: '95vw',
               maxWidth: '1100px',
-              height: '85vh',
+              height: '88vh',
               display: 'flex',
               flexDirection: 'column',
-              borderRadius: '12px',
+              borderRadius: '14px',
               overflow: 'hidden',
               boxShadow: '0 20px 60px rgba(2,6,23,0.6)'
             }}
@@ -773,22 +1029,120 @@ export default function ExamsPage() {
             <div
               className="exam-modal-header"
               style={{
-                padding: '1rem 1.5rem',
+                padding: '0.85rem 1.25rem',
                 background: '#1e293b',
                 borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: '0.75rem',
+                flexWrap: 'wrap',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', overflow: 'hidden' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', overflow: 'hidden', minWidth: 0, flex: '1 1 220px' }}>
                 <FileText size={20} style={{ color: '#818cf8', flexShrink: 0 }} />
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <h3 style={{ fontSize: '1.02rem', fontWeight: 700, margin: 0, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {previewFile.title}
                 </h3>
               </div>
+
+              {/* Built-in Exam Practice Timer */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  background: timerSecondsLeft === 0 ? 'rgba(239, 68, 68, 0.25)' : 'rgba(15, 23, 42, 0.72)',
+                  border: '1px solid rgba(148, 163, 184, 0.25)',
+                  borderRadius: '10px',
+                  padding: '0.32rem 0.55rem',
+                }}
+              >
+                <Clock size={14} style={{ color: timerRunning ? '#34d399' : '#fbbf24' }} />
+                <strong style={{ fontSize: '0.86rem', color: '#f8fafc', fontVariantNumeric: 'tabular-nums', minWidth: '46px' }}>
+                  {formatCountdown(timerSecondsLeft)}
+                </strong>
+                {[15, 30, 60].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => selectTimerPreset(m)}
+                    style={{
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '0.18rem 0.42rem',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      background: timerMinutes === m ? '#4f46e5' : 'rgba(255,255,255,0.08)',
+                      color: '#e2e8f0',
+                    }}
+                  >
+                    {m}m
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setTimerRunning((r) => !r)}
+                  title={timerRunning ? 'Pause practice timer' : 'Start practice timer'}
+                  style={{
+                    border: 'none',
+                    borderRadius: '6px',
+                    width: '26px',
+                    height: '24px',
+                    display: 'grid',
+                    placeItems: 'center',
+                    cursor: 'pointer',
+                    background: timerRunning ? '#f59e0b' : '#10b981',
+                    color: '#0f172a',
+                  }}
+                >
+                  {timerRunning ? <Pause size={13} /> : <Play size={13} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimerRunning(false);
+                    setTimerSecondsLeft(timerMinutes * 60);
+                  }}
+                  title="Reset timer"
+                  style={{
+                    border: 'none',
+                    borderRadius: '6px',
+                    width: '26px',
+                    height: '24px',
+                    display: 'grid',
+                    placeItems: 'center',
+                    cursor: 'pointer',
+                    background: 'rgba(255,255,255,0.1)',
+                    color: '#cbd5e1',
+                  }}
+                >
+                  <RotateCw size={12} />
+                </button>
+              </div>
+
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={() => toggleCompleteExam(previewFile.id)}
+                  style={{
+                    padding: '0.4rem 0.75rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(52, 211, 153, 0.35)',
+                    background: completedExamIds.includes(String(previewFile.id)) ? '#059669' : 'rgba(16, 185, 129, 0.14)',
+                    color: '#ecfdf5',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
+                  <Check size={14} />
+                  {completedExamIds.includes(String(previewFile.id)) ? 'Practiced' : 'Mark Done'}
+                </button>
                 {previewFile.fileUrl && (
                   <a
                     href={previewFile.fileUrl}
@@ -810,7 +1164,10 @@ export default function ExamsPage() {
                   </a>
                 )}
                 <button
-                  onClick={() => setPreviewFile(null)}
+                  onClick={() => {
+                    setTimerRunning(false);
+                    setPreviewFile(null);
+                  }}
                   style={{
                     background: 'rgba(255, 255, 255, 0.1)',
                     border: 'none',
@@ -845,20 +1202,21 @@ export default function ExamsPage() {
 }
 
 // Single Exam Card Component
-function ExamCard({ exam, isNational, onPreview, onDownload }) {
-  const canAccess = true; // all exams are freely accessible
-
+function ExamCard({ exam, isNational, isSaved, isCompleted, onToggleSave, onToggleComplete, onPreview }) {
   return (
     <div
+      className="exam-card-anim"
       style={{
         background: isNational
           ? 'linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(45, 34, 18, 0.8) 100%)'
           : 'rgba(30, 41, 59, 0.65)',
-        border: isNational
-          ? '1px solid rgba(245, 158, 11, 0.35)'
-          : '1px solid rgba(255, 255, 255, 0.1)',
+        border: isCompleted
+          ? '1px solid rgba(52, 211, 153, 0.5)'
+          : isNational
+            ? '1px solid rgba(245, 158, 11, 0.35)'
+            : '1px solid rgba(255, 255, 255, 0.1)',
         borderRadius: '16px',
-        padding: '1.5rem',
+        padding: '1.4rem',
         backdropFilter: 'blur(12px)',
         display: 'flex',
         flexDirection: 'column',
@@ -871,12 +1229,12 @@ function ExamCard({ exam, isNational, onPreview, onDownload }) {
     >
       <div>
         {/* Card Top Badges */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.9rem' }}>
           <span
             style={{
-              fontSize: '0.75rem',
+              fontSize: '0.72rem',
               fontWeight: 800,
-              padding: '0.25rem 0.7rem',
+              padding: '0.25rem 0.65rem',
               borderRadius: '8px',
               background: isNational ? 'rgba(217, 119, 6, 0.25)' : 'rgba(99, 102, 241, 0.2)',
               color: isNational ? '#fde047' : '#a5b4fc',
@@ -892,9 +1250,57 @@ function ExamCard({ exam, isNational, onPreview, onDownload }) {
             {isNational ? 'National Exam' : 'School Exam'}
           </span>
 
-          <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <button
+              type="button"
+              onClick={onToggleComplete}
+              title={isCompleted ? 'Practiced' : 'Mark as practiced'}
+              aria-label={isCompleted ? 'Mark exam as not practiced' : 'Mark exam as practiced'}
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '8px',
+                border: isCompleted ? '1px solid #34d399' : '1px solid rgba(255,255,255,0.16)',
+                background: isCompleted ? 'rgba(16, 185, 129, 0.25)' : 'rgba(15, 23, 42, 0.55)',
+                color: isCompleted ? '#6ee7b7' : '#94a3b8',
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <Check size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleSave}
+              title={isSaved ? 'Remove from saved' : 'Save exam'}
+              aria-label={isSaved ? 'Remove exam bookmark' : 'Save exam'}
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '8px',
+                border: isSaved ? '1px solid #818cf8' : '1px solid rgba(255,255,255,0.16)',
+                background: isSaved ? 'rgba(99, 102, 241, 0.35)' : 'rgba(15, 23, 42, 0.55)',
+                color: isSaved ? '#e0e7ff' : '#94a3b8',
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <Bookmark size={14} fill={isSaved ? 'currentColor' : 'none'} />
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+          <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#94a3b8' }}>
             {exam.date}
           </span>
+          {isCompleted && (
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#6ee7b7' }}>
+              ✓ Practiced
+            </span>
+          )}
         </div>
 
         {/* Title */}

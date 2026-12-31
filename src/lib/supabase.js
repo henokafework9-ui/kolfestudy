@@ -412,7 +412,32 @@ export async function revokeProfessionalStudent(accountId) {
     throw error;
   }
 
-  return data?.[0] || null;
+  const account = data?.[0] || null;
+
+  // Also mark approved/paid subscriptions as revoked so both tables stay consistent.
+  const { error: subByIdError } = await supabase
+    .from('student_subscriptions')
+    .update({ status: 'revoked' })
+    .eq('account_id', accountId)
+    .in('status', ['approved', 'paid']);
+
+  if (subByIdError) {
+    console.warn('Supabase revoke subscriptions by account_id warning:', subByIdError);
+  }
+
+  if (account?.email) {
+    const { error: subByEmailError } = await supabase
+      .from('student_subscriptions')
+      .update({ status: 'revoked' })
+      .eq('student_email', String(account.email).trim().toLowerCase())
+      .in('status', ['approved', 'paid']);
+
+    if (subByEmailError) {
+      console.warn('Supabase revoke subscriptions by email warning:', subByEmailError);
+    }
+  }
+
+  return account;
 }
 
 // ---------------- MESSAGES (student_messages table) ----------------

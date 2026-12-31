@@ -4,9 +4,10 @@ export default function About() {
   return (
     <main className="container" style={{ paddingTop: '2rem' }}>
       <div className="page-header">
+        <span className="festive-2027-pill light" style={{ marginBottom: '0.85rem' }}>🎄 Merry Christmas &amp; Welcome 2027</span>
         <h1>About Kolfe Study</h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '1.1rem', maxWidth: '600px', margin: '0 auto' }}>
-          Dedicated to academic excellence, student empowerment, and modern digital learning tools.
+          Dedicated to academic excellence, student empowerment, and modern digital learning tools in 2027.
         </p>
       </div>
 

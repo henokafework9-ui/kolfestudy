@@ -15,7 +15,10 @@ import {
   Play,
   Reply,
   RotateCw,
+  Search,
   Send,
+  Smile,
+  Sparkles,
   Trash2,
   Users,
   Wifi,
@@ -63,6 +66,10 @@ export default function CommunityPage() {
   const [viewerDragY, setViewerDragY] = useState(0);
   const [viewerIsDragging, setViewerIsDragging] = useState(false);
   const [viewerDownloading, setViewerDownloading] = useState(false);
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearch, setChatSearch] = useState('');
+  const [chatFilter, setChatFilter] = useState('all'); // 'all' | 'photos' | 'voice'
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   // Voice recording state
   const [voiceMode, setVoiceMode] = useState('idle'); // 'idle' | 'recording' | 'paused'
@@ -1568,6 +1575,7 @@ export default function CommunityPage() {
       setMessages((current) => [...current, saved]);
       setText('');
       setReplyingTo(null);
+      setShowEmojiPicker(false);
       removeImage();
     } catch (err) {
       setError(err.message);
@@ -1584,6 +1592,34 @@ export default function CommunityPage() {
   const showMicButton = voiceMode === 'idle' && !canSend && !sending && !voiceUploading;
   const activeAudioProgress =
     audioDuration > 0 ? Math.min(1, Math.max(0, audioCurrentTime / audioDuration)) : 0;
+
+  const photoCount = useMemo(() => messages.filter((m) => Boolean(m.image_url)).length, [messages]);
+  const voiceCount = useMemo(() => messages.filter((m) => Boolean(m.audio_url)).length, [messages]);
+  const isFilteringChat = Boolean(chatSearch.trim()) || chatFilter !== 'all';
+
+  const visibleMessages = useMemo(() => {
+    const query = chatSearch.trim().toLowerCase();
+    return messages.filter((m) => {
+      if (chatFilter === 'photos' && !m.image_url) return false;
+      if (chatFilter === 'voice' && !m.audio_url) return false;
+      if (!query) return true;
+      return (
+        String(m.text || '').toLowerCase().includes(query) ||
+        String(m.name || '').toLowerCase().includes(query)
+      );
+    });
+  }, [messages, chatSearch, chatFilter]);
+
+  const appendEmoji = (emoji) => {
+    setText((prev) => `${prev}${emoji}`);
+    inputRef.current?.focus();
+  };
+
+  const insertStarter = (starter) => {
+    setText(starter);
+    setShowEmojiPicker(false);
+    inputRef.current?.focus();
+  };
 
   return (
     <main ref={mainRef} className="community-main">
@@ -1617,16 +1653,30 @@ export default function CommunityPage() {
 
       <div className="community-shell">
         <aside className="community-sidebar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '.65rem', marginBottom: '1.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '.65rem', marginBottom: '1.15rem' }}>
             <div style={{ width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,.14)' }}><Users size={22} /></div>
-            <div><strong style={{ display: 'block' }}>Kolfe Community</strong><small style={{ color: '#c7d2fe' }}>Student chat</small></div>
+            <div><strong style={{ display: 'block' }}>Kolfe Community</strong><small style={{ color: '#c7d2fe' }}>2027 Student Chat</small></div>
           </div>
+
+          <div style={{ borderRadius: 14, padding: '.9rem 1rem', marginBottom: '.85rem', background: 'linear-gradient(135deg, rgba(16,185,129,.26), rgba(220,38,38,.22))', border: '1px solid rgba(254,240,138,.35)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem', fontSize: '.78rem', fontWeight: 800, color: '#fef08a' }}>
+              <Sparkles size={14} /> Merry Christmas &amp; 2027!
+            </div>
+            <p style={{ margin: '.45rem 0 0', fontSize: '.75rem', lineHeight: 1.5, color: '#f8fafc' }}>
+              Celebrate the holiday and study together with classmates.
+            </p>
+          </div>
+
           <div style={{ borderRadius: 14, padding: '1rem', background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.12)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '.55rem', fontSize: '.88rem' }}><Wifi size={16} color="#86efac" /> Community online</div>
-            <p style={{ margin: '1rem 0 0', fontSize: '.78rem', lineHeight: 1.6, color: '#e0e7ff' }}>Share study help, voice notes, questions, and useful images. Please stay respectful.</p>
+            <p style={{ margin: '.75rem 0 0', fontSize: '.78rem', lineHeight: 1.6, color: '#e0e7ff' }}>Share study help, voice notes, questions, and useful images. Please stay respectful.</p>
           </div>
-          <div style={{ marginTop: '1rem', borderRadius: 14, padding: '.85rem 1rem', background: 'rgba(15,23,42,.18)', border: '1px solid rgba(255,255,255,.08)', fontSize: '.78rem', color: '#e0e7ff' }}>
-            <strong style={{ display: 'block', marginBottom: '.2rem', color: '#ffffff' }}>{messages.length} {messages.length === 1 ? 'message' : 'messages'}</strong>
+          <div style={{ marginTop: '.85rem', borderRadius: 14, padding: '.85rem 1rem', background: 'rgba(15,23,42,.22)', border: '1px solid rgba(255,255,255,.08)', fontSize: '.78rem', color: '#e0e7ff' }}>
+            <strong style={{ display: 'block', marginBottom: '.35rem', color: '#ffffff' }}>{messages.length} {messages.length === 1 ? 'message' : 'messages'}</strong>
+            <div style={{ display: 'flex', gap: '.75rem', fontSize: '.72rem', color: '#c7d2fe', marginBottom: '.35rem' }}>
+              <span>📷 {photoCount} photos</span>
+              <span>🎤 {voiceCount} voice</span>
+            </div>
             <span style={{ color: '#c7d2fe' }}>Tap or hold the mic to send voice notes, or reply to any message.</span>
           </div>
         </aside>
@@ -1635,14 +1685,28 @@ export default function CommunityPage() {
           <header className="community-header">
             <div className="community-header-info">
               <div style={{ minWidth: 0 }}>
-                <h1 className="community-header-title">Study Community</h1>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '.45rem' }}>
+                  <h1 className="community-header-title">Study Community</h1>
+                  <span className="community-holiday-pill">🎄 2027</span>
+                </div>
                 <p className="community-header-sub">
                   <span className="community-live-dot" />
                   <span>Everyone · {messages.length} {messages.length === 1 ? 'message' : 'messages'}</span>
                 </p>
               </div>
             </div>
-            <div className="community-header-avatar">{getInitials(identity.name)}</div>
+            <div className="community-header-actions">
+              <button
+                type="button"
+                className={`community-search-btn ${chatSearchOpen || isFilteringChat ? 'is-active' : ''}`}
+                onClick={() => setChatSearchOpen((prev) => !prev)}
+                title="Search & filter messages"
+                aria-label="Toggle chat search and filters"
+              >
+                <Search size={17} />
+              </button>
+              <div className="community-header-avatar">{getInitials(identity.name)}</div>
+            </div>
           </header>
 
           {activeAudioMessage ? (
@@ -1721,6 +1785,54 @@ export default function CommunityPage() {
             className={`community-composer ${isScrolledFromTop ? 'is-elevated' : ''}`}
             onSubmit={sendMessage}
           >
+            {(chatSearchOpen || isFilteringChat) && (
+              <div className="community-search-panel">
+                <div className="community-search-row">
+                  <Search size={15} style={{ color: '#64748b', flexShrink: 0 }} />
+                  <input
+                    type="text"
+                    value={chatSearch}
+                    onChange={(e) => setChatSearch(e.target.value)}
+                    placeholder="Search messages or student name..."
+                    className="community-search-input"
+                  />
+                  {isFilteringChat && (
+                    <button
+                      type="button"
+                      className="community-search-clear"
+                      onClick={() => {
+                        setChatSearch('');
+                        setChatFilter('all');
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="community-filter-chips">
+                  {[
+                    { id: 'all', label: `All (${messages.length})` },
+                    { id: 'photos', label: `📷 Photos (${photoCount})` },
+                    { id: 'voice', label: `🎤 Voice (${voiceCount})` },
+                  ].map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setChatFilter(chip.id)}
+                      className={`community-filter-chip ${chatFilter === chip.id ? 'is-active' : ''}`}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                  {isFilteringChat && (
+                    <span className="community-filter-count">
+                      {visibleMessages.length} found
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
             {replyingTo && (
               <div className="community-reply-bar" role="status" aria-live="polite">
                 <div className="community-reply-bar-content">
@@ -1782,6 +1894,15 @@ export default function CommunityPage() {
                       style={{ display: 'none' }}
                     />
                   </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowEmojiPicker((prev) => !prev)}
+                    title="Emojis & 2027 Holiday greetings"
+                    aria-label="Toggle emoji and quick greetings"
+                    className={`community-emoji-toggle-btn ${showEmojiPicker ? 'is-active' : ''}`}
+                  >
+                    <Smile size={19} />
+                  </button>
                   <input
                     ref={inputRef}
                     value={text}
@@ -1837,6 +1958,39 @@ export default function CommunityPage() {
               )}
             </div>
 
+            {showEmojiPicker && voiceMode === 'idle' && (
+              <div className="community-emoji-bar">
+                <div className="community-emoji-row">
+                  {['🎄', '✨', '🎉', '📚', '💡', '🔥', '👏', '❤️', '💯', '🙏', '😊', '🏆'].map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      className="community-emoji-btn"
+                      onClick={() => appendEmoji(emoji)}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+                <div className="community-starter-row">
+                  {[
+                    '🎄 Merry Christmas & Happy 2027!',
+                    '📚 Studying for exams?',
+                    '💡 Can someone explain this question?',
+                  ].map((starter) => (
+                    <button
+                      key={starter}
+                      type="button"
+                      className="community-starter-chip"
+                      onClick={() => insertStarter(starter)}
+                    >
+                      {starter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {preview && (
               <div className="community-preview-bar">
                 <div style={{ position: 'relative' }}>
@@ -1878,6 +2032,16 @@ export default function CommunityPage() {
               onTouchMove={handleUserScrollIntent}
             >
               <div ref={contentRef} className="community-messages-inner">
+              {!isFilteringChat && (
+                <div className="community-welcome-2027">
+                  <span>🎄</span>
+                  <div>
+                    <strong>Merry Christmas &amp; Happy New Year 2027!</strong>
+                    <small>Share study notes, past exam tips, voice explanations, and holiday greetings.</small>
+                  </div>
+                </div>
+              )}
+
               {messages.length === 0 && (
                 <div style={{ flex: 1, minHeight: '280px', display: 'grid', placeItems: 'center', color: '#64748b', textAlign: 'center', padding: '2rem' }}>
                   <div>
@@ -1888,7 +2052,17 @@ export default function CommunityPage() {
                 </div>
               )}
 
-              {messages.map((message, index) => {
+              {messages.length > 0 && visibleMessages.length === 0 && (
+                <div style={{ flex: 1, minHeight: '220px', display: 'grid', placeItems: 'center', color: '#64748b', textAlign: 'center', padding: '2rem' }}>
+                  <div>
+                    <Search size={34} style={{ marginBottom: '.55rem', color: '#818cf8' }} />
+                    <p style={{ margin: 0, fontWeight: 600, color: '#334155' }}>No matching messages</p>
+                    <p style={{ margin: '.25rem 0 0', fontSize: '.82rem', color: '#64748b' }}>Try a different keyword or clear the chat filter.</p>
+                  </div>
+                </div>
+              )}
+
+              {visibleMessages.map((message, index) => {
                 const msgId = String(message.id);
                 const mine = isMine(message);
                 const shouldAnimate = animatedIds.has(message.id);
@@ -2516,6 +2690,48 @@ export default function CommunityPage() {
           text-overflow: ellipsis;
         }
 
+        .community-header-actions {
+          display: flex;
+          align-items: center;
+          gap: .5rem;
+          flex-shrink: 0;
+        }
+
+        .community-holiday-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: .25rem;
+          padding: .14rem .5rem;
+          border-radius: 999px;
+          background: linear-gradient(90deg, #ecfdf5, #fef9c3, #fee2e2);
+          border: 1px solid #fde68a;
+          color: #92400e;
+          font-size: .68rem;
+          font-weight: 800;
+          white-space: nowrap;
+        }
+
+        .community-search-btn {
+          flex: 0 0 36px;
+          width: 36px;
+          height: 36px;
+          border: 1px solid rgba(148, 163, 184, .28);
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          background: #f8fafc;
+          color: #475569;
+          cursor: pointer;
+          transition: background .18s ease, color .18s ease, border-color .18s ease;
+        }
+
+        .community-search-btn:hover,
+        .community-search-btn.is-active {
+          background: #eef2ff;
+          border-color: #818cf8;
+          color: #4f46e5;
+        }
+
         .community-header-avatar {
           flex: 0 0 38px;
           width: 38px;
@@ -2527,6 +2743,183 @@ export default function CommunityPage() {
           color: #4f46e5;
           font-weight: 800;
           font-size: .78rem;
+        }
+
+        .community-search-panel {
+          margin-bottom: .6rem;
+          padding: .55rem .65rem;
+          border-radius: 14px;
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+          display: grid;
+          gap: .45rem;
+        }
+
+        .community-search-row {
+          display: flex;
+          align-items: center;
+          gap: .45rem;
+        }
+
+        .community-search-input {
+          flex: 1;
+          min-width: 0;
+          border: 0;
+          background: transparent;
+          color: #0f172a;
+          font-size: .88rem;
+          outline: none;
+        }
+
+        .community-search-clear {
+          border: 0;
+          border-radius: 999px;
+          padding: .18rem .55rem;
+          background: #e2e8f0;
+          color: #334155;
+          font-size: .72rem;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .community-filter-chips {
+          display: flex;
+          align-items: center;
+          gap: .35rem;
+          flex-wrap: wrap;
+        }
+
+        .community-filter-chip {
+          border: 1px solid #cbd5e1;
+          border-radius: 999px;
+          padding: .2rem .6rem;
+          background: #ffffff;
+          color: #475569;
+          font-size: .72rem;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .community-filter-chip.is-active {
+          border-color: #4f46e5;
+          background: #4f46e5;
+          color: #ffffff;
+        }
+
+        .community-filter-count {
+          margin-left: auto;
+          font-size: .72rem;
+          font-weight: 700;
+          color: #4f46e5;
+        }
+
+        .community-emoji-toggle-btn {
+          flex: 0 0 44px;
+          height: 44px;
+          border-radius: 13px;
+          display: grid;
+          place-items: center;
+          background: #fef9c3;
+          color: #92400e;
+          cursor: pointer;
+          border: 1px solid #fde68a;
+          transition: transform .18s ease, background .18s ease;
+        }
+
+        .community-emoji-toggle-btn:hover,
+        .community-emoji-toggle-btn.is-active {
+          background: #fde047;
+          transform: translateY(-1px);
+        }
+
+        .community-emoji-bar {
+          margin-top: .55rem;
+          padding: .55rem .65rem;
+          border-radius: 14px;
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          box-shadow: 0 10px 25px rgba(15, 23, 42, .08);
+          display: grid;
+          gap: .45rem;
+        }
+
+        .community-emoji-row {
+          display: flex;
+          align-items: center;
+          gap: .25rem;
+          flex-wrap: wrap;
+        }
+
+        .community-emoji-btn {
+          width: 32px;
+          height: 32px;
+          border: 0;
+          border-radius: 9px;
+          background: #f8fafc;
+          font-size: 1.05rem;
+          cursor: pointer;
+          display: grid;
+          place-items: center;
+          transition: transform .12s ease, background .15s ease;
+        }
+
+        .community-emoji-btn:hover {
+          background: #eef2ff;
+          transform: scale(1.12);
+        }
+
+        .community-starter-row {
+          display: flex;
+          gap: .35rem;
+          flex-wrap: wrap;
+        }
+
+        .community-starter-chip {
+          border: 1px solid #c7d2fe;
+          border-radius: 999px;
+          padding: .22rem .65rem;
+          background: #eef2ff;
+          color: #3730a3;
+          font-size: .72rem;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .community-starter-chip:hover {
+          background: #e0e7ff;
+        }
+
+        .community-welcome-2027 {
+          display: flex;
+          align-items: center;
+          gap: .75rem;
+          margin: .2rem auto .65rem;
+          padding: .75rem 1rem;
+          border-radius: 16px;
+          background: linear-gradient(135deg, rgba(6, 78, 59, .9), rgba(153, 27, 27, .88), rgba(49, 46, 129, .92));
+          color: #ffffff;
+          box-shadow: 0 10px 24px rgba(15, 23, 42, .14);
+          border: 1px solid rgba(254, 240, 138, .35);
+          max-width: 680px;
+          width: 100%;
+        }
+
+        .community-welcome-2027 > span {
+          font-size: 1.5rem;
+          flex-shrink: 0;
+        }
+
+        .community-welcome-2027 strong {
+          display: block;
+          font-size: .86rem;
+          color: #fef08a;
+        }
+
+        .community-welcome-2027 small {
+          display: block;
+          font-size: .74rem;
+          color: #e2e8f0;
+          line-height: 1.4;
         }
 
         .community-live-dot {
@@ -3763,6 +4156,7 @@ export default function CommunityPage() {
           }
 
           .community-upload-btn,
+          .community-emoji-toggle-btn,
           .community-send-btn,
           .community-mic-btn {
             flex: 0 0 38px;

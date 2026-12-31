@@ -108,9 +108,10 @@ export default function Footer() {
               </div>
             </div>
 
-            <div style={{ marginTop: '1.5rem', background: 'rgba(255,255,255,0.05)', padding: '0.8rem', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.1)' }}>
-              <div style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Academic Year: <strong>2026/2027</strong></div>
-              <div style={{ fontSize: '0.85rem', color: '#818cf8', marginTop: '0.2rem' }}>🎓 Excellence in Education</div>
+            <div style={{ marginTop: '1.5rem', background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(220, 38, 38, 0.14))', padding: '0.9rem', borderRadius: '12px', border: '1px solid rgba(254, 240, 138, 0.28)' }}>
+              <div style={{ fontSize: '0.85rem', color: '#fef08a', fontWeight: 700 }}>🎄 Merry Christmas &amp; Happy 2027</div>
+              <div style={{ fontSize: '0.82rem', color: '#cbd5e1', marginTop: '0.2rem' }}>Academic Year: <strong>2026 / 2027</strong></div>
+              <div style={{ fontSize: '0.82rem', color: '#a5b4fc', marginTop: '0.15rem' }}>🎓 Excellence in Education</div>
             </div>
           </div>
 

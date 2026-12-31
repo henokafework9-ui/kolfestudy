@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { SESSION_CHANGED_EVENT, readStoredSession } from '@/lib/authSession';
 
 export default function Home() {
   const [session, setSession] = useState(null);
@@ -9,14 +10,17 @@ export default function Home() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    try {
-      const saved = JSON.parse(localStorage.getItem('kolfe_pro_student_session') || 'null');
-      setSession(saved);
-    } catch {
-      setSession(null);
-    } finally {
+    const syncSession = () => {
+      setSession(readStoredSession());
       setChecking(false);
-    }
+    };
+    syncSession();
+    window.addEventListener(SESSION_CHANGED_EVENT, syncSession);
+    window.addEventListener('storage', syncSession);
+    return () => {
+      window.removeEventListener(SESSION_CHANGED_EVENT, syncSession);
+      window.removeEventListener('storage', syncSession);
+    };
   }, []);
 
   if (checking) {
@@ -34,24 +38,24 @@ export default function Home() {
   if (!hasActiveAccess) {
     return (
       <main style={{ minHeight: '70vh', display: 'grid', placeItems: 'center', padding: '2rem' }}>
-        <div className="glass glass-card" style={{ maxWidth: '640px', width: '100%', padding: '2rem', textAlign: 'center' }}>
-          <span className="badge">Professional access required</span>
-          <h1 style={{ fontSize: '2.2rem', margin: '1rem 0 0.75rem' }}>Login or create your account first</h1>
+        <div className="glass glass-card" style={{ maxWidth: '640px', width: '100%', padding: '2.5rem 2rem', textAlign: 'center', background: 'rgba(255,255,255,0.95)' }}>
+          <span className="welcome-2027-badge light">✨ Welcome to 2027</span>
+          <h1 style={{ fontSize: 'clamp(1.85rem, 4vw, 2.35rem)', margin: '1rem 0 0.75rem', color: '#0f172a' }}>Log in or create your account first</h1>
           <p style={{ color: 'var(--text-muted)', lineHeight: 1.7, marginBottom: '1.5rem' }}>
-            Please log in or create your professional student account before using the website. Your request will be reviewed and approved.
+            Start your 2027 study journey with Kolfe Study. Log in with your active account or register to unlock all learning resources.
           </p>
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
-            <Link href="/pro-login" className="btn-primary" style={{ padding: '0.9rem 1.5rem' }}>
-              Login
+            <Link href="/pro-login" className="btn-primary" style={{ padding: '0.9rem 1.75rem' }}>
+              Log in
             </Link>
-            <Link href="/pro-account" className="btn-secondary" style={{ padding: '0.9rem 1.5rem' }}>
+            <Link href="/pro-account" className="btn-secondary" style={{ padding: '0.9rem 1.75rem' }}>
               Create Account
             </Link>
           </div>
 
-          <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '12px', padding: '1rem 1.2rem', color: '#9a4d00', fontWeight: 700 }}>
-            Pending approval: wait up to 5 hours or call 0947257165
+          <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '0.95rem 1.2rem', color: '#92400e', fontWeight: 700, fontSize: '0.9rem' }}>
+            Waiting for approval? Please allow up to 5 hours or call 0947 257 165.
           </div>
         </div>
       </main>
@@ -63,47 +67,99 @@ export default function Home() {
       {/* Hero Section */}
       <section 
         style={{ 
-          padding: '6rem 1rem', 
+          padding: '5.5rem 1rem 6rem', 
           position: 'relative',
-          backgroundImage: "linear-gradient(rgba(15, 23, 42, 0.75), rgba(15, 23, 42, 0.85)), url('/kolfe2.jpg')", 
+          backgroundImage: "linear-gradient(rgba(15, 23, 42, 0.72), rgba(49, 46, 129, 0.88)), url('/kolfe2.jpg')", 
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           color: 'white',
           textAlign: 'center',
-          borderRadius: '0 0 30px 30px',
-          boxShadow: '0 10px 30px rgba(0,0,0,0.15)'
+          borderRadius: '0 0 32px 32px',
+          boxShadow: '0 14px 36px rgba(15, 23, 42, 0.18)'
         }}
       >
-        <div className="container" style={{ maxWidth: '900px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', background: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(10px)', padding: '0.4rem 1.2rem', borderRadius: '999px', marginBottom: '1.5rem', border: '1px solid rgba(255,255,255,0.2)' }}>
-            <img src="/icon.png" alt="Logo Badge" style={{ width: '24px', height: '24px', borderRadius: '50%' }} />
-            <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#e0e7ff' }}>Official Kolfe Study Learning Portal</span>
+        <div className="container" style={{ maxWidth: '920px' }}>
+          <div className="hero-2027-pill">
+            <span>🎄</span>
+            <span>Merry Christmas &amp; Happy New Year 2027 • Shine Bright</span>
           </div>
 
-          <h1 style={{ fontSize: 'clamp(2.5rem, 5vw, 4rem)', fontWeight: 800, lineHeight: 1.2, marginBottom: '1.5rem', color: '#ffffff' }}>
-            Empower Your Academic <span style={{ background: 'linear-gradient(135deg, #818cf8, #c084fc)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Learning Journey</span>
+          <br />
+
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', background: 'rgba(255,255,255,0.14)', backdropFilter: 'blur(10px)', padding: '0.4rem 1.2rem', borderRadius: '999px', marginBottom: '1.35rem', border: '1px solid rgba(255,255,255,0.22)' }}>
+            <img src="/icon.png" alt="Logo Badge" style={{ width: '24px', height: '24px', borderRadius: '50%' }} />
+            <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#e0e7ff' }}>
+              {session?.account?.full_name
+                ? `Welcome back, ${session.account.full_name.split(' ')[0]}!`
+                : 'Official Kolfe Study Learning Portal'}
+            </span>
+          </div>
+
+          <h1 style={{ fontSize: 'clamp(2.3rem, 5vw, 3.85rem)', fontWeight: 800, lineHeight: 1.18, marginBottom: '1.25rem', color: '#ffffff' }}>
+            Make <span style={{ background: 'linear-gradient(135deg, #fde68a, #f9a8d4, #a5b4fc)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>2027</span> Your Best Academic Year
           </h1>
 
-          <p style={{ fontSize: '1.2rem', color: '#cbd5e1', maxWidth: '720px', margin: '0 auto 2.5rem', lineHeight: 1.6 }}>
-            Access past school exam papers , explore digital textbooks and National exam papers,  and stay up to date with school news.
+          <p style={{ fontSize: '1.15rem', color: '#e2e8f0', maxWidth: '720px', margin: '0 auto 2.25rem', lineHeight: 1.65 }}>
+            Everything you need in one simple place: past school &amp; national exams, digital textbooks, Ask AI, weekly challenges, and school updates.
           </p>
 
-          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Link href="/exams" className="btn-primary" style={{ padding: '0.9rem 2rem', fontSize: '1rem' }}>
+          <div style={{ display: 'flex', gap: '0.9rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Link href="/exams" className="btn-primary" style={{ padding: '0.9rem 1.9rem', fontSize: '1rem' }}>
               📚 Browse Past Exams
             </Link>
-            <Link href="/textbook" className="btn-secondary" style={{ padding: '0.9rem 2rem', fontSize: '1rem' }}>
+            <Link href="/textbook" className="btn-secondary" style={{ padding: '0.9rem 1.9rem', fontSize: '1rem' }}>
               📖 Explore Textbooks
             </Link>
-            <Link href="/contact" className="btn-primary" style={{ background: 'linear-gradient(135deg, #ec4899, #8b5cf6)', padding: '0.9rem 2rem', fontSize: '1rem' }}>
-              📞 Contact Us
+            <Link href="/ai" className="btn-primary" style={{ background: 'linear-gradient(135deg, #ec4899, #8b5cf6)', padding: '0.9rem 1.9rem', fontSize: '1rem' }}>
+              ✨ Ask AI
             </Link>
           </div>
         </div>
       </section>
 
+      {/* Quick Start Hub */}
+      <section className="container" style={{ marginTop: '-2.75rem', position: 'relative', zIndex: 10 }}>
+        <div className="home-quick-grid">
+          <Link href="/exams" className="home-quick-card">
+            <span className="home-quick-icon" style={{ background: '#eef2ff' }}>📝</span>
+            <div>
+              <strong>Past Exams</strong>
+              <span>School &amp; national papers</span>
+            </div>
+          </Link>
+          <Link href="/textbook" className="home-quick-card">
+            <span className="home-quick-icon" style={{ background: '#f5f3ff' }}>📚</span>
+            <div>
+              <strong>Textbooks</strong>
+              <span>Digital books &amp; notes</span>
+            </div>
+          </Link>
+          <Link href="/ai" className="home-quick-card">
+            <span className="home-quick-icon" style={{ background: '#fdf2f8' }}>🤖</span>
+            <div>
+              <strong>Ask AI</strong>
+              <span>Fast study explanations</span>
+            </div>
+          </Link>
+          <Link href="/challange" className="home-quick-card">
+            <span className="home-quick-icon" style={{ background: '#fffbeb' }}>🏆</span>
+            <div>
+              <strong>Challenge</strong>
+              <span>Compete &amp; learn weekly</span>
+            </div>
+          </Link>
+          <Link href="/community" className="home-quick-card">
+            <span className="home-quick-icon" style={{ background: '#ecfeff' }}>💬</span>
+            <div>
+              <strong>Community</strong>
+              <span>Chat with classmates</span>
+            </div>
+          </Link>
+        </div>
+      </section>
+
       {/* Stats Section */}
-      <section className="container" style={{ marginTop: '-3rem', position: 'relative', zIndex: 10 }}>
+      <section className="container" style={{ marginTop: '1.75rem', position: 'relative', zIndex: 10 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.25rem' }}>
           <div className="glass glass-card" style={{ textAlign: 'center', padding: '1.5rem' }}>
             <div style={{ fontSize: '2.2rem', fontWeight: 800, color: 'var(--primary)' }}>5,000+</div>
