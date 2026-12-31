@@ -70,6 +70,7 @@ export default function CommunityPage() {
   const [chatSearch, setChatSearch] = useState('');
   const [chatFilter, setChatFilter] = useState('all'); // 'all' | 'photos' | 'voice'
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [emojiTab, setEmojiTab] = useState('holiday');
 
   // Voice recording state
   const [voiceMode, setVoiceMode] = useState('idle'); // 'idle' | 'recording' | 'paused'
@@ -255,10 +256,11 @@ export default function CommunityPage() {
 
         const navbar = document.querySelector('.navbar-sticky');
         const navbarRect = navbar?.getBoundingClientRect();
-        const navbarHeight = navbarRect?.height || 72;
+        const isNavbarVisible = Boolean(navbarRect && navbarRect.height > 0);
+        const navbarHeight = isNavbarVisible ? navbarRect.height : 0;
         const viewportHeight = viewport?.height || window.innerHeight;
         const viewportTop = viewport?.offsetTop || 0;
-        const navbarBottom = navbarRect ? Math.max(0, navbarRect.bottom) : navbarHeight;
+        const navbarBottom = isNavbarVisible ? Math.max(0, navbarRect.bottom) : 0;
         const isMobile = window.matchMedia('(max-width: 760px), (max-height: 520px)').matches;
 
         el.style.setProperty('--community-navbar-height', `${navbarHeight}px`);
@@ -272,7 +274,7 @@ export default function CommunityPage() {
           el.style.setProperty('--community-top-offset', `${navbarHeight}px`);
           el.style.setProperty(
             '--community-available-height',
-            `${Math.max(0, viewportHeight - navbarHeight)}px`,
+            `${Math.max(320, viewportHeight - navbarHeight)}px`,
           );
         }
       });
@@ -1610,6 +1612,36 @@ export default function CommunityPage() {
     });
   }, [messages, chatSearch, chatFilter]);
 
+  const EMOJI_GROUPS = [
+    {
+      id: 'holiday',
+      label: '🎄 Holiday',
+      emojis: ['🎄', '🎅', '🤶', '❄️', '☃️', '🎁', '🔔', '🕯️', '🌟', '✨', '🎉', '🎊', '🥳', '🥂', '🎆', '🎇', '🪅', '❤️', '💚', '🤍'],
+    },
+    {
+      id: 'faces',
+      label: '😊 Faces',
+      emojis: ['😀', '😃', '😄', '😁', '😆', '😂', '🤣', '😊', '😇', '🙂', '😉', '😍', '🥰', '😘', '😎', '🤓', '🧐', '🤔', '😮', '😭', '😅', '😴', '🤯', '🥳'],
+    },
+    {
+      id: 'study',
+      label: '📚 Study',
+      emojis: ['📚', '📖', '📝', '✏️', '🖊️', '📐', '📏', '🧮', '🔬', '🧪', '🧬', '🌍', '💻', '🧠', '💡', '🎓', '🏆', '🥇', '📊', '⏰'],
+    },
+    {
+      id: 'hands',
+      label: '👏 Hands',
+      emojis: ['👍', '👎', '👏', '🙌', '🙏', '🤝', '✌️', '🤞', '🤟', '💪', '👌', '✍️', '👋', '🫡', '🫶', '☝️'],
+    },
+    {
+      id: 'symbols',
+      label: '🔥 More',
+      emojis: ['🔥', '💯', '⭐', '⚡', '✅', '❌', '❗', '❓', '💬', '📢', '🎯', '🚀', '☕', '🍀', '🌹', '🌈', '🕊️', '🎶'],
+    },
+  ];
+
+  const activeEmojiGroup = EMOJI_GROUPS.find((g) => g.id === emojiTab) || EMOJI_GROUPS[0];
+
   const appendEmoji = (emoji) => {
     setText((prev) => `${prev}${emoji}`);
     inputRef.current?.focus();
@@ -1620,6 +1652,14 @@ export default function CommunityPage() {
     setShowEmojiPicker(false);
     inputRef.current?.focus();
   };
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const nextHeight = Math.min(el.scrollHeight, 130);
+    el.style.height = `${Math.max(nextHeight, 36)}px`;
+  }, [text]);
 
   return (
     <main ref={mainRef} className="community-main">
@@ -1903,10 +1943,19 @@ export default function CommunityPage() {
                   >
                     <Smile size={19} />
                   </button>
-                  <input
+                  <textarea
                     ref={inputRef}
+                    rows={1}
                     value={text}
                     onChange={(event) => setText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                        event.preventDefault();
+                        if (canSend && !voiceUploading) {
+                          sendMessage(event);
+                        }
+                      }
+                    }}
                     onFocus={() => {
                       updateLayoutMetricsRef.current();
                       setTimeout(() => updateLayoutMetricsRef.current(), 180);
@@ -1916,12 +1965,12 @@ export default function CommunityPage() {
                       updateLayoutMetricsRef.current();
                       setTimeout(() => updateLayoutMetricsRef.current(), 180);
                     }}
-                    enterKeyHint="send"
+                    enterKeyHint="enter"
                     autoComplete="off"
                     placeholder={
                       replyingTo
-                        ? `Reply to ${replyingTo.name}...`
-                        : 'Write a message or hold mic for voice...'
+                        ? `Reply to ${replyingTo.name}... (Enter = new line)`
+                        : 'Type a message... (Enter = new line)'
                     }
                     className="community-text-input"
                   />
@@ -1960,8 +2009,22 @@ export default function CommunityPage() {
 
             {showEmojiPicker && voiceMode === 'idle' && (
               <div className="community-emoji-bar">
+                <div className="community-emoji-tabs" role="tablist" aria-label="Emoji categories">
+                  {EMOJI_GROUPS.map((group) => (
+                    <button
+                      key={group.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={emojiTab === group.id}
+                      className={`community-emoji-tab ${emojiTab === group.id ? 'is-active' : ''}`}
+                      onClick={() => setEmojiTab(group.id)}
+                    >
+                      {group.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="community-emoji-row">
-                  {['🎄', '✨', '🎉', '📚', '💡', '🔥', '👏', '❤️', '💯', '🙏', '😊', '🏆'].map((emoji) => (
+                  {activeEmojiGroup.emojis.map((emoji) => (
                     <button
                       key={emoji}
                       type="button"
@@ -2004,7 +2067,7 @@ export default function CommunityPage() {
                     <Trash2 size={11} />
                   </button>
                 </div>
-                <span style={{ color: '#475569', fontSize: '.78rem', fontWeight: 600 }}>Image ready to send</span>
+                <span style={{ color: '#e2e8f0', fontSize: '.78rem', fontWeight: 600 }}>Image ready to send</span>
               </div>
             )}
 
@@ -2493,9 +2556,9 @@ export default function CommunityPage() {
       <style jsx>{`
         .community-main {
           flex: 0 0 auto;
-          height: calc(100dvh - 78px);
-          min-height: 540px;
-          padding: 1.25rem;
+          height: var(--community-available-height, 100dvh);
+          min-height: 480px;
+          padding: 0 1rem 0.75rem;
           background:
             radial-gradient(circle at 12% 18%, rgba(129, 140, 248, .22), transparent 24rem),
             radial-gradient(circle at 88% 82%, rgba(168, 85, 247, .16), transparent 22rem),
@@ -2672,7 +2735,7 @@ export default function CommunityPage() {
         .community-header-title {
           margin: 0;
           font-size: 1.05rem;
-          color: #1e293b;
+          color: #f8fafc;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -2680,7 +2743,7 @@ export default function CommunityPage() {
 
         .community-header-sub {
           margin: 0;
-          color: #64748b;
+          color: #cbd5e1;
           font-size: .76rem;
           display: flex;
           align-items: center;
@@ -2715,21 +2778,21 @@ export default function CommunityPage() {
           flex: 0 0 36px;
           width: 36px;
           height: 36px;
-          border: 1px solid rgba(148, 163, 184, .28);
+          border: 1px solid rgba(255, 255, 255, .18);
           border-radius: 50%;
           display: grid;
           place-items: center;
-          background: #f8fafc;
-          color: #475569;
+          background: rgba(255, 255, 255, .08);
+          color: #e2e8f0;
           cursor: pointer;
           transition: background .18s ease, color .18s ease, border-color .18s ease;
         }
 
         .community-search-btn:hover,
         .community-search-btn.is-active {
-          background: #eef2ff;
-          border-color: #818cf8;
-          color: #4f46e5;
+          background: rgba(22, 163, 74, .25);
+          border-color: #22c55e;
+          color: #86efac;
         }
 
         .community-header-avatar {
@@ -2739,18 +2802,19 @@ export default function CommunityPage() {
           border-radius: 50%;
           display: grid;
           place-items: center;
-          background: #eef2ff;
-          color: #4f46e5;
+          background: linear-gradient(135deg, #16a34a, #dc2626);
+          color: #ffffff;
           font-weight: 800;
           font-size: .78rem;
+          border: 1px solid rgba(255, 255, 255, .25);
         }
 
         .community-search-panel {
           margin-bottom: .6rem;
           padding: .55rem .65rem;
           border-radius: 14px;
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
+          background: rgba(15, 23, 42, .92);
+          border: 1px solid rgba(255, 255, 255, .14);
           display: grid;
           gap: .45rem;
         }
@@ -2766,17 +2830,21 @@ export default function CommunityPage() {
           min-width: 0;
           border: 0;
           background: transparent;
-          color: #0f172a;
+          color: #f8fafc;
           font-size: .88rem;
           outline: none;
+        }
+
+        .community-search-input::placeholder {
+          color: #94a3b8;
         }
 
         .community-search-clear {
           border: 0;
           border-radius: 999px;
           padding: .18rem .55rem;
-          background: #e2e8f0;
-          color: #334155;
+          background: rgba(220, 38, 38, .25);
+          color: #fecaca;
           font-size: .72rem;
           font-weight: 700;
           cursor: pointer;
@@ -2790,19 +2858,19 @@ export default function CommunityPage() {
         }
 
         .community-filter-chip {
-          border: 1px solid #cbd5e1;
+          border: 1px solid rgba(255, 255, 255, .16);
           border-radius: 999px;
           padding: .2rem .6rem;
-          background: #ffffff;
-          color: #475569;
+          background: rgba(255, 255, 255, .06);
+          color: #cbd5e1;
           font-size: .72rem;
           font-weight: 700;
           cursor: pointer;
         }
 
         .community-filter-chip.is-active {
-          border-color: #4f46e5;
-          background: #4f46e5;
+          border-color: #22c55e;
+          background: #16a34a;
           color: #ffffff;
         }
 
@@ -2810,7 +2878,7 @@ export default function CommunityPage() {
           margin-left: auto;
           font-size: .72rem;
           font-weight: 700;
-          color: #4f46e5;
+          color: #86efac;
         }
 
         .community-emoji-toggle-btn {
@@ -2819,16 +2887,17 @@ export default function CommunityPage() {
           border-radius: 13px;
           display: grid;
           place-items: center;
-          background: #fef9c3;
-          color: #92400e;
+          background: rgba(220, 38, 38, .18);
+          color: #fecaca;
           cursor: pointer;
-          border: 1px solid #fde68a;
-          transition: transform .18s ease, background .18s ease;
+          border: 1px solid rgba(248, 113, 113, .34);
+          transition: transform .18s ease, background .18s ease, color .18s ease;
         }
 
         .community-emoji-toggle-btn:hover,
         .community-emoji-toggle-btn.is-active {
-          background: #fde047;
+          background: #dc2626;
+          color: #ffffff;
           transform: translateY(-1px);
         }
 
@@ -2836,11 +2905,44 @@ export default function CommunityPage() {
           margin-top: .55rem;
           padding: .55rem .65rem;
           border-radius: 14px;
-          background: #ffffff;
-          border: 1px solid #e2e8f0;
-          box-shadow: 0 10px 25px rgba(15, 23, 42, .08);
+          background: rgba(15, 23, 42, .96);
+          border: 1px solid rgba(255, 255, 255, .14);
+          box-shadow: 0 10px 25px rgba(0, 0, 0, .35);
           display: grid;
           gap: .45rem;
+        }
+
+        .community-emoji-tabs {
+          display: flex;
+          align-items: center;
+          gap: .3rem;
+          overflow-x: auto;
+          padding-bottom: .15rem;
+          scrollbar-width: none;
+        }
+
+        .community-emoji-tabs::-webkit-scrollbar {
+          display: none;
+        }
+
+        .community-emoji-tab {
+          border: 1px solid rgba(255, 255, 255, .14);
+          border-radius: 999px;
+          padding: .22rem .58rem;
+          background: rgba(255, 255, 255, .06);
+          color: #cbd5e1;
+          font-size: .72rem;
+          font-weight: 700;
+          white-space: nowrap;
+          flex-shrink: 0;
+          cursor: pointer;
+          transition: background .15s ease, border-color .15s ease, color .15s ease;
+        }
+
+        .community-emoji-tab.is-active {
+          border-color: #22c55e;
+          background: #16a34a;
+          color: #ffffff;
         }
 
         .community-emoji-row {
@@ -2848,6 +2950,8 @@ export default function CommunityPage() {
           align-items: center;
           gap: .25rem;
           flex-wrap: wrap;
+          max-height: 112px;
+          overflow-y: auto;
         }
 
         .community-emoji-btn {
@@ -2855,7 +2959,7 @@ export default function CommunityPage() {
           height: 32px;
           border: 0;
           border-radius: 9px;
-          background: #f8fafc;
+          background: rgba(255, 255, 255, .07);
           font-size: 1.05rem;
           cursor: pointer;
           display: grid;
@@ -2864,7 +2968,7 @@ export default function CommunityPage() {
         }
 
         .community-emoji-btn:hover {
-          background: #eef2ff;
+          background: rgba(22, 163, 74, .28);
           transform: scale(1.12);
         }
 
@@ -2875,18 +2979,18 @@ export default function CommunityPage() {
         }
 
         .community-starter-chip {
-          border: 1px solid #c7d2fe;
+          border: 1px solid rgba(34, 197, 94, .35);
           border-radius: 999px;
           padding: .22rem .65rem;
-          background: #eef2ff;
-          color: #3730a3;
+          background: rgba(22, 163, 74, .18);
+          color: #bbf7d0;
           font-size: .72rem;
           font-weight: 700;
           cursor: pointer;
         }
 
         .community-starter-chip:hover {
-          background: #e0e7ff;
+          background: rgba(22, 163, 74, .34);
         }
 
         .community-welcome-2027 {
@@ -2933,8 +3037,12 @@ export default function CommunityPage() {
 
         .community-composer {
           position: sticky;
-          top: var(--community-navbar-height, 72px);
+          top: var(--community-navbar-height, 0px);
           z-index: 20;
+          width: 100%;
+          min-width: 0;
+          max-width: 100%;
+          box-sizing: border-box;
           padding: .75rem 1rem .7rem;
           border-bottom: 1px solid rgba(199, 210, 254, .75);
           -webkit-backdrop-filter: blur(14px);
@@ -2951,6 +3059,10 @@ export default function CommunityPage() {
           display: flex;
           align-items: center;
           gap: .55rem;
+          width: 100%;
+          min-width: 0;
+          max-width: 100%;
+          box-sizing: border-box;
         }
 
         .community-reply-bar {
@@ -2958,18 +3070,28 @@ export default function CommunityPage() {
           align-items: center;
           justify-content: space-between;
           gap: .65rem;
+          width: 100%;
+          min-width: 0;
+          max-width: 100%;
+          box-sizing: border-box;
+          overflow: hidden;
           margin-bottom: .55rem;
           padding: .45rem .6rem .45rem .75rem;
           border-radius: 12px;
-          border-left: 3.5px solid #6366f1;
-          background: linear-gradient(90deg, rgba(238, 242, 255, .96), rgba(248, 250, 252, .94));
-          box-shadow: 0 2px 10px rgba(79, 70, 229, .08);
+          border-left: 3.5px solid #22c55e;
+          background: rgba(15, 23, 42, .92);
+          border-top: 1px solid rgba(255, 255, 255, .1);
+          border-right: 1px solid rgba(255, 255, 255, .1);
+          border-bottom: 1px solid rgba(255, 255, 255, .1);
+          box-shadow: 0 2px 10px rgba(0, 0, 0, .24);
           animation: communityReplyBarIn .22s cubic-bezier(.22, 1, .36, 1) both;
         }
 
         .community-reply-bar-content {
           min-width: 0;
+          max-width: 100%;
           flex: 1;
+          overflow: hidden;
         }
 
         .community-reply-bar-title {
@@ -2978,23 +3100,30 @@ export default function CommunityPage() {
           gap: .32rem;
           font-size: .74rem;
           font-weight: 800;
-          color: #4f46e5;
+          color: #86efac;
         }
 
         .community-reply-bar-snippet {
           display: flex;
-          align-items: center;
+          align-items: flex-start;
           gap: .3rem;
-          margin-top: .12rem;
+          margin-top: .14rem;
           font-size: .78rem;
-          color: #475569;
+          color: #cbd5e1;
+          min-width: 0;
+          max-width: 100%;
           overflow: hidden;
         }
 
         .community-reply-bar-snippet span {
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
           overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          white-space: normal;
+          word-break: break-word;
+          overflow-wrap: anywhere;
+          line-height: 1.35;
         }
 
         .community-reply-cancel-btn {
@@ -3005,15 +3134,15 @@ export default function CommunityPage() {
           border-radius: 8px;
           display: grid;
           place-items: center;
-          background: rgba(148, 163, 184, .16);
-          color: #475569;
+          background: rgba(255, 255, 255, .1);
+          color: #e2e8f0;
           cursor: pointer;
           transition: background .18s ease, color .18s ease, transform .15s ease;
         }
 
         .community-reply-cancel-btn:hover {
-          background: rgba(239, 68, 68, .12);
-          color: #dc2626;
+          background: rgba(220, 38, 38, .3);
+          color: #fecaca;
           transform: scale(1.06);
         }
 
@@ -3023,37 +3152,50 @@ export default function CommunityPage() {
           border-radius: 13px;
           display: grid;
           place-items: center;
-          background: #eef2ff;
-          color: #4f46e5;
+          background: rgba(22, 163, 74, .18);
+          color: #86efac;
           cursor: pointer;
-          border: 1px solid rgba(99, 102, 241, .16);
-          transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+          border: 1px solid rgba(34, 197, 94, .34);
+          transition: transform .18s ease, background .18s ease, color .18s ease, box-shadow .18s ease;
         }
 
         .community-upload-btn:hover {
-          background: #e0e7ff;
+          background: #16a34a;
+          color: #ffffff;
           transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(79, 70, 229, .14);
+          box-shadow: 0 4px 12px rgba(22, 163, 74, .28);
         }
 
         .community-text-input {
-          flex: 1;
+          flex: 1 1 0%;
+          width: 0;
           min-width: 0;
-          height: 44px;
-          border: 1.5px solid #dbe3ef;
+          max-width: 100%;
+          min-height: 44px;
+          max-height: 130px;
+          border: 1.5px solid rgba(255, 255, 255, .18);
           border-radius: 13px;
-          padding: 0 1rem;
+          padding: .62rem .95rem;
           outline: none;
-          background: #f8fafc;
-          color: #0f172a;
+          background: rgba(15, 23, 42, .92);
+          color: #f8fafc;
           font-size: 16px;
+          font-family: inherit;
+          line-height: 1.38;
+          resize: none;
+          overflow-y: auto;
+          box-sizing: border-box;
           transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
         }
 
+        .community-text-input::placeholder {
+          color: #94a3b8;
+        }
+
         .community-text-input:focus {
-          background: #ffffff;
-          border-color: #6366f1;
-          box-shadow: 0 0 0 3.5px rgba(99, 102, 241, .16);
+          background: #090d16;
+          border-color: #22c55e;
+          box-shadow: 0 0 0 3.5px rgba(34, 197, 94, .2);
         }
 
         .community-send-btn {
@@ -3088,12 +3230,12 @@ export default function CommunityPage() {
         .community-mic-btn {
           flex: 0 0 44px;
           height: 44px;
-          border: 1px solid rgba(99, 102, 241, .22);
+          border: 1px solid rgba(34, 197, 94, .38);
           border-radius: 13px;
           display: grid;
           place-items: center;
-          background: linear-gradient(135deg, #eef2ff, #ede9fe);
-          color: #4f46e5;
+          background: linear-gradient(135deg, rgba(22, 163, 74, .24), rgba(6, 78, 59, .5));
+          color: #86efac;
           cursor: pointer;
           touch-action: none;
           user-select: none;
@@ -3103,11 +3245,11 @@ export default function CommunityPage() {
         }
 
         .community-mic-btn:hover {
-          background: linear-gradient(135deg, #6366f1, #7c3aed);
+          background: linear-gradient(135deg, #16a34a, #15803d);
           color: #ffffff;
           border-color: transparent;
           transform: translateY(-1px) scale(1.03);
-          box-shadow: 0 6px 16px rgba(99, 102, 241, .34);
+          box-shadow: 0 6px 16px rgba(22, 163, 74, .34);
         }
 
         .community-mic-btn:active {
@@ -3132,8 +3274,8 @@ export default function CommunityPage() {
           margin-top: .6rem;
           padding: .45rem .65rem;
           border-radius: 12px;
-          background: #f1f5f9;
-          border: 1px solid #e2e8f0;
+          background: rgba(15, 23, 42, .9);
+          border: 1px solid rgba(255, 255, 255, .14);
         }
 
         .community-error {
@@ -3159,7 +3301,7 @@ export default function CommunityPage() {
           height: 100%;
           width: 100%;
           transform-origin: left center;
-          background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 50%, #0ea5e9 100%);
+          background: linear-gradient(90deg, #16a34a 0%, #22c55e 50%, #dc2626 100%);
           transition: transform .12s linear;
         }
 
@@ -3397,10 +3539,12 @@ export default function CommunityPage() {
           flex-direction: column;
           align-items: flex-start;
           width: 100%;
+          min-width: 0;
           max-width: 100%;
+          box-sizing: border-box;
           overflow: hidden;
           margin: 0 0 .5rem;
-          padding: .38rem .58rem;
+          padding: .42rem .6rem;
           border: 0;
           border-radius: 9px;
           text-align: left;
@@ -3413,23 +3557,23 @@ export default function CommunityPage() {
         }
 
         .community-reply-quote.is-mine {
-          background: rgba(255, 255, 255, .17);
-          border-left: 3px solid rgba(255, 255, 255, .86);
+          background: rgba(0, 0, 0, .2);
+          border-left: 3px solid #fef08a;
           color: #f8fafc;
         }
 
         .community-reply-quote.is-mine:hover {
-          background: rgba(255, 255, 255, .24);
+          background: rgba(0, 0, 0, .28);
         }
 
         .community-reply-quote.is-other {
           background: #f1f5f9;
-          border-left: 3px solid #6366f1;
-          color: #334155;
+          border-left: 3px solid #dc2626;
+          color: #1e293b;
         }
 
         .community-reply-quote.is-other:hover {
-          background: #e0e7ff;
+          background: #fee2e2;
         }
 
         .community-reply-quote-author {
@@ -3443,31 +3587,36 @@ export default function CommunityPage() {
         }
 
         .community-reply-quote.is-mine .community-reply-quote-author {
-          color: #e0e7ff;
+          color: #fef08a;
         }
 
         .community-reply-quote.is-other .community-reply-quote-author {
-          color: #4f46e5;
+          color: #dc2626;
         }
 
         .community-reply-quote-text {
-          display: inline-flex;
-          align-items: center;
+          display: flex;
+          align-items: flex-start;
           gap: .28rem;
           width: 100%;
           max-width: 100%;
           min-width: 0;
-          margin-top: .12rem;
+          margin-top: .14rem;
           font-size: .74rem;
-          line-height: 1.3;
-          opacity: .9;
+          line-height: 1.35;
+          opacity: .92;
         }
 
         .community-reply-quote-text span {
           min-width: 0;
+          flex: 1;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
           overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          white-space: normal;
+          word-break: break-word;
+          overflow-wrap: anywhere;
         }
 
         .community-msg-actions {
@@ -3887,31 +4036,43 @@ export default function CommunityPage() {
 
         @media (max-width: 960px) {
           .community-main {
-            padding: .85rem;
+            padding: 0;
           }
 
           .community-shell {
-            grid-template-columns: 205px minmax(0, 1fr);
+            grid-template-columns: 200px minmax(0, 1fr);
+            border-radius: 0;
+            border-left: 0;
+            border-right: 0;
           }
 
           .community-sidebar {
             padding: 1rem;
+            border-radius: 0;
+          }
+
+          .community-chat-panel {
+            border-radius: 0;
+          }
+
+          .community-header {
+            border-radius: 0;
           }
 
           .community-bubble-col {
-            max-width: min(82%, 520px);
+            max-width: min(84%, 520px);
           }
         }
 
         @media (max-width: 760px), (max-height: 520px) {
           .community-main {
             position: fixed;
-            top: var(--community-top-offset, 72px);
+            top: var(--community-top-offset, 0px);
             left: 0;
             right: 0;
             flex: none !important;
-            height: var(--community-available-height, calc(100dvh - 72px)) !important;
-            max-height: var(--community-available-height, calc(100dvh - 72px)) !important;
+            height: var(--community-available-height, 100dvh) !important;
+            max-height: var(--community-available-height, 100dvh) !important;
             min-height: 0 !important;
             padding: 0 !important;
             overflow: hidden;
@@ -4031,25 +4192,27 @@ export default function CommunityPage() {
           }
 
           .community-composer {
-            padding: .5rem max(.6rem, env(safe-area-inset-right)) .48rem max(.6rem, env(safe-area-inset-left));
+            padding: .48rem max(.5rem, env(safe-area-inset-right)) .46rem max(.5rem, env(safe-area-inset-left));
           }
 
           .community-input-row {
-            gap: .42rem;
+            gap: .36rem;
           }
 
           .community-upload-btn,
+          .community-emoji-toggle-btn,
           .community-send-btn,
           .community-mic-btn {
-            flex: 0 0 40px;
-            height: 40px;
+            flex: 0 0 38px;
+            width: 38px;
+            height: 38px;
             border-radius: 11px;
           }
 
           .community-text-input {
-            height: 40px;
+            min-height: 38px;
             border-radius: 11px;
-            padding: 0 .78rem;
+            padding: .48rem .7rem;
             font-size: 16px;
           }
 
@@ -4143,6 +4306,10 @@ export default function CommunityPage() {
         }
 
         @media (max-width: 360px) {
+          .community-holiday-pill {
+            display: none;
+          }
+
           .community-avatar {
             display: none;
           }
@@ -4160,13 +4327,18 @@ export default function CommunityPage() {
           .community-emoji-toggle-btn,
           .community-send-btn,
           .community-mic-btn {
-            flex: 0 0 38px;
-            height: 38px;
+            flex: 0 0 34px;
+            width: 34px;
+            height: 36px;
+          }
+
+          .community-input-row {
+            gap: .28rem;
           }
 
           .community-text-input {
-            height: 38px;
-            padding: 0 .68rem;
+            min-height: 36px;
+            padding: .45rem .58rem;
           }
 
           .community-mobile-action-btn {
