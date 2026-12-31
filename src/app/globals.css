@@ -1164,42 +1164,43 @@ main {
   border-color: var(--primary);
 }
 
-/* Study community chat wallpaper */
+/* Study community chat wallpaper — Christmas Holiday (Black, Green, Red, White) */
 .community-main {
   background:
-    radial-gradient(circle at 12% 18%, rgba(99, 102, 241, 0.28), transparent 22rem),
-    radial-gradient(circle at 88% 78%, rgba(14, 165, 233, 0.20), transparent 24rem),
-    linear-gradient(135deg, #dbeafe 0%, #ede9fe 48%, #e0f2fe 100%) !important;
+    radial-gradient(circle at 12% 18%, rgba(22, 163, 74, 0.28), transparent 24rem),
+    radial-gradient(circle at 88% 78%, rgba(220, 38, 38, 0.24), transparent 24rem),
+    linear-gradient(135deg, #090d16 0%, #0f172a 54%, #1a0b10 100%) !important;
 }
 
 .community-shell {
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 24px 65px rgba(79, 70, 229, 0.20), 0 8px 24px rgba(15, 23, 42, 0.08);
+  background: rgba(15, 23, 42, 0.96);
+  box-shadow: 0 24px 65px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(22, 163, 74, 0.16);
   backdrop-filter: blur(18px);
 }
 
 .community-sidebar {
   background:
-    radial-gradient(circle at 20% 12%, rgba(129, 140, 248, 0.38), transparent 14rem),
-    linear-gradient(180deg, #312e81 0%, #4338ca 58%, #4f46e5 100%);
+    radial-gradient(circle at 20% 12%, rgba(34, 197, 94, 0.25), transparent 14rem),
+    radial-gradient(circle at 85% 88%, rgba(220, 38, 38, 0.28), transparent 14rem),
+    linear-gradient(180deg, #090d16 0%, #064e3b 54%, #7f1d1d 100%);
 }
 
 .community-header,
 .community-composer {
-  background: rgba(255, 255, 255, 0.97) !important;
+  background: rgba(255, 255, 255, 0.98) !important;
   backdrop-filter: blur(14px);
 }
 
 .community-messages {
-  background-color: #e8f1f5 !important;
+  background-color: #0b111b !important;
   background-image:
-    radial-gradient(circle at 2px 2px, rgba(79, 70, 229, 0.22) 1.5px, transparent 1.8px),
-    radial-gradient(circle at 2px 2px, rgba(14, 165, 233, 0.16) 1.5px, transparent 1.8px),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.48), rgba(224, 231, 255, 0.28)) !important;
+    radial-gradient(circle at 2px 2px, rgba(34, 197, 94, 0.18) 1.5px, transparent 1.8px),
+    radial-gradient(circle at 2px 2px, rgba(239, 68, 68, 0.15) 1.5px, transparent 1.8px),
+    linear-gradient(160deg, rgba(6, 78, 59, 0.18), rgba(15, 23, 42, 0.72), rgba(127, 29, 29, 0.18)) !important;
   background-size: 28px 28px, 28px 28px, 100% 100% !important;
   background-position: 0 0, 14px 14px, 0 0 !important;
   scrollbar-width: thin;
-  scrollbar-color: #a5b4fc transparent;
+  scrollbar-color: #16a34a transparent;
 }
 
 .community-messages::-webkit-scrollbar {
@@ -1208,7 +1209,7 @@ main {
 
 .community-messages::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: #a5b4fc;
+  background: linear-gradient(180deg, #16a34a, #dc2626);
 }
 
 /* ==========================================================================
@@ -1964,7 +1965,7 @@ main {
   color: #92400e;
 }
 
-/* News Magazine & Reader Modal */
+/* News Magazine & Reader Modal — Christmas Holiday (Black, Red, White, Green) */
 .news-hero {
   position: relative;
   overflow: hidden;
@@ -1972,10 +1973,11 @@ main {
   border-radius: 28px;
   color: #ffffff;
   background:
-    radial-gradient(circle at 12% 18%, rgba(16, 185, 129, 0.34), transparent 36%),
-    radial-gradient(circle at 88% 22%, rgba(239, 68, 68, 0.28), transparent 36%),
-    linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #312e81 100%);
-  box-shadow: 0 24px 55px rgba(15, 23, 42, 0.2);
+    radial-gradient(circle at 12% 18%, rgba(22, 163, 74, 0.36), transparent 36%),
+    radial-gradient(circle at 88% 22%, rgba(220, 38, 38, 0.34), transparent 38%),
+    linear-gradient(135deg, #090d16 0%, #064e3b 50%, #7f1d1d 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 55px rgba(9, 13, 22, 0.28);
   margin-bottom: 1.75rem;
 }
 
@@ -1986,33 +1988,43 @@ main {
 }
 
 .news-featured-card {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.85fr);
   gap: 1.5rem;
   padding: clamp(1.4rem, 3.5vw, 2.25rem);
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(99, 102, 241, 0.2);
-  box-shadow: 0 20px 45px rgba(79, 70, 229, 0.12);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-top: 5px solid #16a34a;
+  box-shadow: 0 20px 45px rgba(9, 13, 22, 0.12);
   margin-bottom: 1.75rem;
   align-items: center;
 }
 
 .news-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   padding: 1.4rem;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(226, 232, 240, 0.95);
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.06);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-top: 4px solid #dc2626;
+  box-shadow: 0 12px 30px rgba(9, 13, 22, 0.08);
   transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.news-card:nth-child(even) {
+  border-top-color: #16a34a;
 }
 
 .news-card:hover {
   transform: translateY(-4px);
-  border-color: rgba(99, 102, 241, 0.4);
-  box-shadow: 0 20px 38px rgba(79, 70, 229, 0.13);
+  border-color: #16a34a;
+  box-shadow: 0 20px 38px rgba(9, 13, 22, 0.15);
 }
 
 @media (max-width: 780px) {

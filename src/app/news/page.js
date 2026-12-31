@@ -296,11 +296,11 @@ export default function News() {
                   </span>
                 </div>
 
-                <h2 style={{ fontSize: 'clamp(1.45rem, 3vw, 2rem)', fontWeight: 800, color: '#0f172a', margin: '0 0 0.75rem', lineHeight: 1.24 }}>
+                <h2 style={{ fontSize: 'clamp(1.45rem, 3vw, 2rem)', fontWeight: 800, color: '#090d16', margin: '0 0 0.75rem', lineHeight: 1.24 }}>
                   {featuredArticle.title}
                 </h2>
 
-                <p style={{ color: '#475569', lineHeight: 1.7, marginBottom: '1.35rem', fontSize: '0.98rem' }}>
+                <p style={{ color: '#1e293b', lineHeight: 1.7, marginBottom: '1.35rem', fontSize: '0.98rem' }}>
                   {featuredArticle.excerpt}
                 </p>
 
@@ -308,6 +308,7 @@ export default function News() {
                   <button
                     type="button"
                     className="btn-primary"
+                    style={{ background: 'linear-gradient(135deg, #dc2626, #16a34a)' }}
                     onClick={() => setActiveArticle(featuredArticle)}
                   >
                     Read Full Story <ArrowRight size={16} />
@@ -316,7 +317,7 @@ export default function News() {
                     type="button"
                     onClick={(e) => toggleSave(featuredArticle.id, e)}
                     className="btn-secondary"
-                    style={{ padding: '0.7rem 1.15rem' }}
+                    style={{ padding: '0.7rem 1.15rem', borderColor: '#16a34a', color: '#15803d' }}
                   >
                     <Bookmark size={16} fill={savedIds.includes(featuredArticle.id) ? 'currentColor' : 'none'} />
                     {savedIds.includes(featuredArticle.id) ? 'Saved' : 'Save'}
@@ -329,10 +330,11 @@ export default function News() {
                   borderRadius: '18px',
                   padding: '1.5rem',
                   color: '#ffffff',
-                  background: 'linear-gradient(135deg, #065f46 0%, #991b1b 50%, #3730a3 100%)',
+                  background: 'linear-gradient(135deg, #090d16 0%, #064e3b 52%, #991b1b 100%)',
+                  border: '1px solid rgba(255,255,255,0.16)',
                   display: 'grid',
                   gap: '0.75rem',
-                  boxShadow: '0 18px 36px rgba(15, 23, 42, 0.16)',
+                  boxShadow: '0 18px 36px rgba(9, 13, 22, 0.24)',
                 }}
               >
                 <div style={{ fontSize: '2.1rem' }}>🎄✨</div>
@@ -362,7 +364,7 @@ export default function News() {
                 return (
                   <article key={item.id} className="news-card">
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                      <span className="badge" style={{ marginBottom: 0 }}>{item.category}</span>
+                      <span className="badge" style={{ marginBottom: 0, background: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0' }}>{item.category}</span>
                       <button
                         type="button"
                         onClick={(e) => toggleSave(item.id, e)}
@@ -372,8 +374,8 @@ export default function News() {
                           height: '32px',
                           borderRadius: '50%',
                           border: '1px solid #e2e8f0',
-                          background: isSaved ? '#eef2ff' : '#f8fafc',
-                          color: isSaved ? '#4f46e5' : '#64748b',
+                          background: isSaved ? '#fee2e2' : '#f8fafc',
+                          color: isSaved ? '#dc2626' : '#090d16',
                           display: 'grid',
                           placeItems: 'center',
                           cursor: 'pointer',
@@ -383,20 +385,20 @@ export default function News() {
                       </button>
                     </div>
 
-                    <h3 style={{ margin: '0 0 0.45rem', color: '#0f172a', fontSize: '1.2rem', lineHeight: 1.35 }}>
+                    <h3 style={{ margin: '0 0 0.45rem', color: '#090d16', fontSize: '1.2rem', fontWeight: 800, lineHeight: 1.35 }}>
                       {item.title}
                     </h3>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.8rem', color: '#64748b', marginBottom: '0.85rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.8rem', color: '#475569', marginBottom: '0.85rem' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}>
-                        <Calendar size={13} /> {item.date || 'Recent'}
+                        <Calendar size={13} style={{ color: '#dc2626' }} /> {item.date || 'Recent'}
                       </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}>
-                        <Clock size={13} /> {item.readTime}
+                        <Clock size={13} style={{ color: '#16a34a' }} /> {item.readTime}
                       </span>
                     </div>
 
-                    <p style={{ margin: '0 0 1.25rem', color: '#475569', fontSize: '0.93rem', lineHeight: 1.6, flex: 1 }}>
+                    <p style={{ margin: '0 0 1.25rem', color: '#1e293b', fontSize: '0.93rem', lineHeight: 1.6, flex: 1 }}>
                       {item.excerpt}
                     </p>
 
@@ -408,8 +410,8 @@ export default function News() {
                           border: 'none',
                           background: 'transparent',
                           padding: 0,
-                          color: '#4f46e5',
-                          fontWeight: 700,
+                          color: '#dc2626',
+                          fontWeight: 800,
                           fontSize: '0.9rem',
                           cursor: 'pointer',
                           display: 'inline-flex',

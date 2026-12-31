@@ -21,8 +21,20 @@ export default function HolidayBanner() {
   const pathname = usePathname();
   const [dismissed, setDismissed] = useState(false);
   const [snowOn, setSnowOn] = useState(true);
+  const [isEmbeddedApp, setIsEmbeddedApp] = useState(false);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const ua = navigator.userAgent || '';
+    const params = new URLSearchParams(window.location.search);
+    if (
+      Boolean(window.ReactNativeWebView) ||
+      /ReactNative|Expo|;\s*wv\)/i.test(ua) ||
+      params.get('app') === '1' ||
+      params.get('embed') === '1'
+    ) {
+      setIsEmbeddedApp(true);
+    }
     try {
       if (sessionStorage.getItem('kolfe_holiday_banner_dismissed') === '1') {
         setDismissed(true);
@@ -36,8 +48,8 @@ export default function HolidayBanner() {
     }
   }, []);
 
-  // Keep /community full-viewport and /admin uncluttered.
-  if (pathname?.startsWith('/community') || pathname?.startsWith('/admin')) {
+  // Keep /community full-viewport, /admin uncluttered, and React Native WebView clean.
+  if (isEmbeddedApp || pathname?.startsWith('/community') || pathname?.startsWith('/admin')) {
     return null;
   }
 

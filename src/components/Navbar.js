@@ -25,8 +25,23 @@ export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [session, setSession] = useState(null);
+  const [isEmbeddedApp, setIsEmbeddedApp] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const ua = navigator.userAgent || '';
+    const params = new URLSearchParams(window.location.search);
+    const inWebView =
+      Boolean(window.ReactNativeWebView) ||
+      /ReactNative|Expo|;\s*wv\)/i.test(ua) ||
+      params.get('app') === '1' ||
+      params.get('embed') === '1';
+    if (inWebView) {
+      setIsEmbeddedApp(true);
+    }
+  }, []);
 
   useEffect(() => {
     const syncSession = () => {
@@ -93,6 +108,10 @@ export default function Navbar() {
     if (path === '/') return pathname === '/';
     return pathname.startsWith(path);
   };
+
+  if (isEmbeddedApp) {
+    return null;
+  }
 
   return (
     <>

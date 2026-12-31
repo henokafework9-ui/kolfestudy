@@ -3063,7 +3063,7 @@ export default function CommunityPage() {
           border-radius: 13px;
           display: grid;
           place-items: center;
-          background: linear-gradient(135deg, #6366f1, #7c3aed);
+          background: linear-gradient(135deg, #16a34a, #dc2626);
           color: #fff;
           cursor: not-allowed;
           opacity: .5;
@@ -3073,12 +3073,12 @@ export default function CommunityPage() {
         .community-send-btn.is-ready {
           cursor: pointer;
           opacity: 1;
-          box-shadow: 0 6px 16px rgba(99, 102, 241, .34);
+          box-shadow: 0 6px 16px rgba(22, 163, 74, .34);
         }
 
         .community-send-btn.is-ready:hover {
           transform: translateY(-1px) scale(1.03);
-          box-shadow: 0 8px 20px rgba(99, 102, 241, .45);
+          box-shadow: 0 8px 20px rgba(220, 38, 38, .38);
         }
 
         .community-send-btn.is-ready:active {
@@ -3265,7 +3265,7 @@ export default function CommunityPage() {
 
         .community-author {
           margin: 0 0 .25rem .25rem;
-          color: #64748b;
+          color: #86efac;
           font-size: .72rem;
           font-weight: 700;
           max-width: 100%;
@@ -3378,17 +3378,18 @@ export default function CommunityPage() {
 
         .community-bubble.is-mine {
           border-radius: 16px 16px 4px 16px;
-          background: linear-gradient(135deg, #6366f1, #7c3aed);
-          color: #fff;
-          box-shadow: 0 4px 14px rgba(99, 102, 241, .24);
+          background: linear-gradient(135deg, #15803d, #16a34a);
+          color: #ffffff;
+          border: 1px solid rgba(134, 239, 172, 0.25);
+          box-shadow: 0 6px 18px rgba(22, 163, 74, .28);
         }
 
         .community-bubble.is-other {
           border-radius: 16px 16px 16px 4px;
           background: #ffffff;
-          color: #1e293b;
-          border: 1px solid #e2e8f0;
-          box-shadow: 0 4px 14px rgba(15, 23, 42, .07);
+          color: #090d16;
+          border: 1px solid rgba(220, 38, 38, 0.24);
+          box-shadow: 0 6px 18px rgba(0, 0, 0, .22);
         }
 
         .community-reply-quote {
@@ -3534,7 +3535,7 @@ export default function CommunityPage() {
         }
 
         .community-time {
-          color: #94a3b8;
+          color: #cbd5e1;
           font-size: .68rem;
           white-space: nowrap;
         }
